@@ -412,7 +412,9 @@ private:
       result.path = std::move(job.path);
       result.result = PLAINROOT_CORE_FS_IO_ERROR;
       plainroot::image::Image decoded;
-      if (plainroot::image::Image::load_file(result.path, &decoded) &&
+      const plainroot::image::DecodeOptions decode_options{256, 192};
+      if (plainroot::image::Image::load_file(result.path, decode_options,
+                                             &decoded) &&
           decoded.valid()) {
         result.image_preview_available = make_image_preview(
             decoded.width(), decoded.height(),

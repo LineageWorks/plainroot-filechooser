@@ -78,7 +78,9 @@ asynchronously on the directory worker only when details are shown or a
 metadata sort is selected. Choosing a metadata sort also enables the details
 view, and folders show their type instead of a misleading allocated size.
 Selecting an image displays an aspect-preserving thumbnail in an adaptive
-preview pane. JPEG EXIF
+preview pane. The preview uses `plainroot-image` decoders, including static SVG
+plus PNG-backed ICO and ICNS artwork. SVGs rasterize for the preview viewport;
+icon containers select the closest stored representation. JPEG EXIF
 orientation is applied by `plainroot-image`; image decoding and scaling run on
 the directory worker. Single-file open and save modes
 provide an editable filename field; open requests validate a typed name in the
