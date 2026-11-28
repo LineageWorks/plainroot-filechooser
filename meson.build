@@ -141,6 +141,7 @@ directory_sort_test = executable(
   ],
   dependencies: [core_dep, toolkit_dep, glib_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser directory sorting', directory_sort_test)
 
@@ -152,6 +153,7 @@ directory_metadata_display_test = executable(
   ],
   dependencies: [core_dep, toolkit_dep, glib_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser directory metadata display', directory_metadata_display_test)
 
@@ -162,6 +164,7 @@ directory_breadcrumbs_test = executable(
     'src/directory_breadcrumbs.cpp',
   ],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser directory breadcrumbs', directory_breadcrumbs_test)
 
@@ -170,6 +173,7 @@ network_operation_tracker_test = executable(
   'tests/network_operation_tracker_test.cpp',
   dependencies: [storage_dep, network_storage_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser correlates managed network operations',
      network_operation_tracker_test)
@@ -179,6 +183,7 @@ storage_operation_error_test = executable(
   'tests/storage_operation_error_test.cpp',
   dependencies: [storage_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser storage operation error messages',
      storage_operation_error_test)
@@ -189,6 +194,7 @@ storage_locations_view_test = executable(
   link_with: filechooser_common,
   dependencies: common_dependencies,
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser storage view operation feedback',
      storage_locations_view_test)
@@ -199,6 +205,7 @@ storage_operation_feedback_test = executable(
   link_with: filechooser_common,
   dependencies: common_dependencies,
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 foreach locale_spec : [
   ['English', 'en_US.utf8', 'en'],
@@ -225,6 +232,7 @@ browser_accessibility_test = executable(
   link_with: filechooser_common,
   dependencies: common_dependencies,
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser stable accessible input names', browser_accessibility_test)
 test('FileChooser OpenFile read-only selection', browser_accessibility_test,
@@ -250,6 +258,7 @@ image_preview_test = executable(
   'filechooser-image-preview-test',
   ['tests/image_preview_test.cpp', 'src/image_preview.cpp'],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser image preview scaling', image_preview_test)
 
@@ -261,6 +270,7 @@ mime_database_test = executable(
   ],
   dependencies: [glib_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser MIME database', mime_database_test)
 
@@ -273,6 +283,7 @@ recent_files_test = executable(
   ],
   dependencies: [core_dep, glib_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser XBEL recent files', recent_files_test)
 
@@ -284,6 +295,7 @@ open_filename_test = executable(
   ],
   dependencies: [glib_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser typed open filename', open_filename_test)
 
@@ -292,6 +304,7 @@ location_path_test = executable(
   ['tests/location_path_test.cpp', 'src/location_path.cpp'],
   dependencies: [glib_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser typed location path normalization', location_path_test)
 
@@ -303,12 +316,13 @@ portal_choices_test = executable(
   ],
   dependencies: [systemd_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 dbus_run_session = find_program('dbus-run-session')
 test(
   'FileChooser portal choices contract',
   dbus_run_session,
-  args: ['--', portal_choices_test.full_path()],
+  args: ['--', portal_choices_test],
 )
 
 portal_save_files_test = executable(
@@ -319,11 +333,12 @@ portal_save_files_test = executable(
   ],
   dependencies: [systemd_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test(
   'FileChooser portal SaveFiles contract',
   dbus_run_session,
-  args: ['--', portal_save_files_test.full_path()],
+  args: ['--', portal_save_files_test],
 )
 
 portal_response_test = executable(
@@ -335,17 +350,19 @@ portal_response_test = executable(
   ],
   dependencies: [systemd_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test(
   'FileChooser delayed portal response',
   dbus_run_session,
-  args: ['--', portal_response_test.full_path()],
+  args: ['--', portal_response_test],
 )
 
 portal_limits_test = executable(
   'filechooser-portal-limits-test',
   'tests/portal_limits_test.cpp',
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser portal request size limits', portal_limits_test)
 
@@ -354,6 +371,7 @@ portal_selection_mode_test = executable(
   'tests/portal_selection_mode_test.cpp',
   dependencies: [core_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser portal selection modes', portal_selection_mode_test)
 
@@ -365,6 +383,7 @@ portal_accept_label_test = executable(
   ],
   dependencies: [toolkit_dep, glib_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser portal accept-label mnemonics', portal_accept_label_test)
 
@@ -386,6 +405,7 @@ directory_loader_symlink_test = executable(
     threads_dep,
   ],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('FileChooser asynchronous path inspection',
      directory_loader_symlink_test, timeout: 10)
@@ -395,12 +415,13 @@ portal_request_limits_test = executable(
   'tests/portal_request_limits_test.cpp',
   dependencies: [systemd_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test(
   'FileChooser backend rejects oversized portal requests',
   dbus_run_session,
-  args: ['--', portal_request_limits_test.full_path(),
-         portal_backend.full_path()],
+  args: ['--', portal_request_limits_test,
+         portal_backend],
   timeout: 20,
 )
 
