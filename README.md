@@ -14,8 +14,8 @@ build or `-Dportal_registration=false` with Meson to omit the registration
 assets. Building or staging does not rewrite the host's portal preferences.
 Installing into the system prefix only adds the PlainrootDE-specific routing
 configuration. GTK is a capability and behavior reference, not a visual
-template; Plainroot follows its own desktop design. Plainroot's build and
-runtime dependency closure must stay free of GIO. Both enabled and disabled
+template; Plainroot follows its own desktop design. The backend and browser link Toolkit and inherit its GIO runtime
+dependency. Both enabled and disabled
 `DESTDIR` payloads are covered by the install checks.
 
 Run `just check-filechooser-portal-routing` to verify Plainroot-first selection
@@ -143,8 +143,7 @@ classification runs on the directory worker and is requested only when the
 selected filter uses MIME patterns. Glob and MIME patterns in one filter are
 combined as alternatives. Content sniffing reads the same XDG MIME database as
 filename matching, including rule priorities, masks, ranges, nested matches,
-and `__NOMAGIC__` overrides. The backend and browser remain free of GIO and
-libmagic. Portal parent identifiers and the `modal` option are forwarded to
+and `__NOMAGIC__` overrides. The MIME matcher reads these rules without libmagic. Portal parent identifiers and the `modal` option are forwarded to
 toolkit window creation. On Wayland, `xdg-foreign` v2 transient parenting and
 the optional testing `xdg-dialog-v1` presentation hint are used when available.
 The modal hint does not enforce parent-event filtering, and parent destruction
