@@ -159,6 +159,15 @@ bool is_below(const plainroot_ui_widget *first,
   return widget_bounds(first).y > widget_bounds(second).y;
 }
 
+bool centers_share_row(const plainroot_ui_widget *first,
+                       const plainroot_ui_widget *second) {
+  const auto a = widget_bounds(first);
+  const auto b = widget_bounds(second);
+  return a.height > 0.0F && b.height > 0.0F &&
+         std::abs((a.y + a.height / 2.0F) -
+                  (b.y + b.height / 2.0F)) <= 1.0F;
+}
+
 bool stable_name_after_input(const plainroot_ui_widget *field,
                              const std::string &name,
                              const std::string &value) {
@@ -365,6 +374,12 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
     hidden_text_output << "Hidden Plainroot RTL browser fixture\n";
     image_output << "not a decodable image; only the filename filter is tested\n";
   }
+  for (int index = 0; index < 24; ++index) {
+    const auto path = temporary_config.browse_directory() /
+                      ("row-" + std::to_string(index) + ".txt");
+    if (!require(std::ofstream(path).good(), "scrolling fixture creation"))
+      return 1;
+  }
 
   std::unique_ptr<plainroot_ui_context, decltype(&plainroot_ui_context_destroy)>
       context(plainroot::filechooser::make_ui_context(language_tag),
@@ -484,6 +499,57 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
                "RTL text filter renders matching file rows and hides other files"))
     return 1;
 
+  for (const auto &viewport : viewports) {
+    if (!require(layout_at(viewport.width, viewport.height),
+                 "long directory lays out at each reference size"))
+      return 1;
+    const auto *accept =
+        find_widget(root, accept_label, PLAINROOT_UI_WIDGET_BUTTON);
+    const auto *cancel =
+        find_widget(root, cancel_label, PLAINROOT_UI_WIDGET_BUTTON);
+    const auto *filename = find_widget(root, localized("File name"),
+                                       PLAINROOT_UI_WIDGET_TEXT_FIELD);
+    const auto *first =
+        find_widget(root, "notes.txt", PLAINROOT_UI_WIDGET_BUTTON);
+    const auto *last =
+        find_widget(root, "row-23.txt", PLAINROOT_UI_WIDGET_BUTTON);
+    const auto first_before = widget_bounds(first);
+    const auto footer_before = widget_bounds(accept);
+    const auto filename_before = widget_bounds(filename);
+    if (!require(fits_viewport(accept, viewport.width, viewport.height) &&
+                     fits_viewport(cancel, viewport.width, viewport.height) &&
+                     fits_viewport(filename, viewport.width, viewport.height) &&
+                     footer_before.x < widget_bounds(cancel).x,
+                 "RTL filename and actions fit and follow logical order") ||
+        !require(first_before.height > 0.0F && first_before.y < footer_before.y,
+                 "the first file is reachable from the initial viewport"))
+      return 1;
+    const auto scroll = [&](float delta) {
+      return plainroot_ui_context_handle_scroll_v1(
+                 context.get(), viewport.width / 2.0F, first_before.y + 2.0F,
+                 0.0F, delta) == PLAINROOT_UI_RESULT_OK &&
+             layout_at(viewport.width, viewport.height);
+    };
+    const bool scrolled = scroll(4096.0F);
+    if (!require(scrolled && widget_bounds(first).y < first_before.y &&
+                     fits_viewport(last, viewport.width, viewport.height) &&
+                     widget_bounds(last).y + widget_bounds(last).height <=
+                         filename_before.y &&
+                     std::abs(widget_bounds(filename).y - filename_before.y) <=
+                         1.0F &&
+                     std::abs(widget_bounds(accept).y - footer_before.y) <= 1.0F,
+                 "one scroll reaches the last file while actions stay pinned") ||
+        !require(scroll(-4096.0F) &&
+                     std::abs(widget_bounds(first).y - first_before.y) <= 1.0F,
+                 "returning to the top restores the first file")) {
+      std::cerr << viewport.name << ": first " << first_before.y << " -> "
+                << widget_bounds(first).y << ", last " << widget_bounds(last).y
+                << ", footer " << footer_before.y << " -> "
+                << widget_bounds(accept).y << '\n';
+      return 1;
+    }
+  }
+
   if (!require(layout_at(390.0F, 844.0F), "RTL phone hidden-file layout"))
     return 1;
   const auto *phone_hidden_files =
@@ -598,7 +664,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
     const bool fits_horizontally =
         laid_out && fits_width(preview_title, viewport.width) &&
         fits_width(preview_status, viewport.width);
-    // Compact layouts place the preview below the file list in the outer
+    // Compact layouts place the preview above the file list in the browser
     // scroll area, so vertical overflow there is intentional. At expanded
     // tablet-landscape and laptop widths the side-by-side preview should stay
     // within the visible window.
@@ -633,7 +699,8 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
       plainroot_ui_widget_get_visible_v1(phone_more_actions,
                                          &phone_more_visible) ==
           PLAINROOT_UI_RESULT_OK &&
-      phone_more_visible != 0 && shares_row(phone_places, phone_more_actions) &&
+      phone_more_visible != 0 &&
+      centers_share_row(phone_places, phone_more_actions) &&
       phone_more_bounds.x + phone_more_bounds.width < phone_places_bounds.x;
   if (!require(phone_menu_in_rtl_order,
                "RTL phone keeps More beside Places in RTL order") ||
@@ -704,7 +771,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
       places != nullptr && more_actions != nullptr &&
       plainroot_ui_widget_get_visible_v1(more_actions, &more_visible) ==
           PLAINROOT_UI_RESULT_OK &&
-      more_visible != 0 && shares_row(places, more_actions) &&
+      more_visible != 0 && centers_share_row(places, more_actions) &&
       more_bounds.x + more_bounds.width < places_bounds.x;
   if (!tablet_menu_in_rtl_order) {
     std::cerr << "RTL tablet menu geometry: places=" << (places != nullptr)
@@ -1112,7 +1179,7 @@ int main(int argc, char **argv) {
       more_actions_visible != 0;
   const bool overflow_beside_places =
       overflow_button_visible && places != nullptr &&
-      shares_row(places, more_actions);
+      centers_share_row(places, more_actions);
   const bool wide_actions_hidden =
       find_widget(root, "Bookmark folder", PLAINROOT_UI_WIDGET_BUTTON) ==
           nullptr &&

@@ -46,16 +46,12 @@ namespace {
 
 constexpr char kDomain[] = "plainroot-filechooser";
 constexpr float kPagePadding = 16.0F;
-constexpr float kContentSpacing = 16.0F;
-constexpr float kCompactWindowWidth = 600.0F;
+constexpr float kContentSpacing = 8.0F;
 constexpr float kShortWindowHeight = 480.0F;
 constexpr float kCompactFilenameWidth = 640.0F;
 constexpr float kExpandedMetadataRowWidth = 840.0F;
-constexpr float kLocationActionsHorizontalWidth = 800.0F;
+constexpr float kInlineControlsWidth = 760.0F;
 constexpr float kLocationActionsInlineWidth = 1280.0F;
-constexpr float kLocationRowHorizontalWidth = 960.0F;
-/* Content panes use the wider breakpoint. Controls keep related fields in two
- * rows so phone landscape can show part of the file list without scrolling. */
 constexpr float kExpandedControlsWidth = 800.0F;
 constexpr float kPreviewWidth = 256.0F;
 constexpr float kPreviewHeight = 192.0F;
@@ -174,7 +170,7 @@ public:
     initialize_places();
     auto *root = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 1.0F);
-    auto *outer =
+    page_scroll_ =
         plainroot_ui_vertical_scroll_area_create_v1(context_, 0, 0, 1.0F);
     auto *padding = plainroot_ui_padding_create_v1(
         context_, kPagePadding, kPagePadding, kPagePadding, kPagePadding, 1.0F);
@@ -218,15 +214,14 @@ public:
         make_button("Show storage locations",
                     &Impl::storage_locations_activated);
     set_text_button_style(storage_toggle_button_);
-    if (storage_toggle_button_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(storage_toggle_button_, 0U);
+    if (storage_view_widget_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(storage_view_widget_, 0U);
 
     auto *location_row = plainroot_ui_adaptive_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
-        kLocationRowHorizontalWidth, 8.0F, 0.0F);
-    auto *location_actions = plainroot_ui_adaptive_box_create_v1(
-        context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
-        kLocationActionsHorizontalWidth, 8.0F, 0.0F);
+        kInlineControlsWidth, 8.0F, 0.0F);
+    auto *location_actions =
+        plainroot_ui_wrap_create_v1(context_, 8.0F, 8.0F, 0.0F);
     auto *location_navigation_actions = plainroot_ui_wrap_create_v1(
         context_, 8.0F, 8.0F, 0.0F);
     auto *location_places_actions = plainroot_ui_box_create_v1(
@@ -342,10 +337,10 @@ public:
         context_, PLAINROOT_UI_AXIS_VERTICAL, 12.0F, 0.0F);
     auto *search_sort_controls = plainroot_ui_adaptive_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
-        kExpandedControlsWidth, 12.0F, 0.0F);
+        kInlineControlsWidth, 12.0F, 0.0F);
     auto *toggle_filter_controls = plainroot_ui_adaptive_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
-        kExpandedControlsWidth, 12.0F, 0.0F);
+        kInlineControlsWidth, 12.0F, 0.0F);
     const bool show_filename_entry = uses_filename_field();
     auto *filename_row = show_filename_entry
                              ? plainroot_ui_adaptive_box_create_v1(
@@ -426,9 +421,11 @@ public:
     browser_body_ = plainroot_ui_adaptive_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
         kExpandedControlsWidth, kContentSpacing, 1.0F);
-    list_scroll_ =
-        plainroot_ui_vertical_scroll_area_create_v1(context_, 0, 0, 1.0F);
     entries_list_ = plainroot_ui_list_create_v1(context_, 1.0F);
+    compact_preview_slot_ = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
+    expanded_preview_slot_ = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
     preview_panel_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 0.0F);
     const std::string preview_heading = tr("Preview");
@@ -450,9 +447,13 @@ public:
     if (preview_image_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_image_, 0U);
     status_label_ = make_label("Loading folder…", 0.0F);
-    auto *footer = plainroot_ui_adaptive_box_create_v1(
+    auto *footer = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 0.0F);
+    auto *footer_row = plainroot_ui_adaptive_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
-        kExpandedControlsWidth, 12.0F, 0.0F);
+        320.0F, 8.0F, 0.0F);
+    auto *footer_actions =
+        plainroot_ui_wrap_create_v1(context_, 8.0F, 8.0F, 0.0F);
     auto *footer_padding = plainroot_ui_padding_create_v1(
         context_, kPagePadding, 8.0F, kPagePadding, kPagePadding, 0.0F);
     const std::string initial_selection_summary =
@@ -496,11 +497,13 @@ public:
     accept_label_mnemonic_ = std::move(parsed_accept_label.mnemonic_utf8);
     auto *select =
         make_action_button(accept_label_display_, &Impl::accept_activated);
+    auto *cancel_button = make_button("Cancel", &Impl::cancel_activated);
+    set_text_button_style(cancel_button);
     if (select != nullptr)
       (void)plainroot_ui_button_set_style_v1(select,
                                              PLAINROOT_UI_BUTTON_STYLE_FILLED);
 
-    if (root == nullptr || outer == nullptr || padding == nullptr ||
+    if (root == nullptr || page_scroll_ == nullptr || padding == nullptr ||
         page == nullptr || footer_padding == nullptr || title_ == nullptr ||
         location_row == nullptr || location_actions == nullptr ||
         location_navigation_actions == nullptr ||
@@ -524,11 +527,14 @@ public:
         sort_dropdown_ == nullptr ||
         (filters_.size() > 1U && filter_dropdown_ == nullptr) ||
         search_sort_controls == nullptr || toggle_filter_controls == nullptr ||
-        browser_body_ == nullptr || list_scroll_ == nullptr ||
+        browser_body_ == nullptr || compact_preview_slot_ == nullptr ||
+        expanded_preview_slot_ == nullptr ||
         entries_list_ == nullptr || preview_panel_ == nullptr ||
         preview_heading_ == nullptr || preview_image_ == nullptr ||
         preview_status_label_ == nullptr || status_label_ == nullptr ||
-        footer == nullptr || selected_label_ == nullptr || select == nullptr ||
+        footer == nullptr || footer_row == nullptr || footer_actions == nullptr ||
+        selected_label_ == nullptr || select == nullptr ||
+        cancel_button == nullptr ||
         (!save_files_.empty() && save_files_panel == nullptr) ||
         (show_filename_entry &&
          (filename_row == nullptr || filename_label == nullptr ||
@@ -662,14 +668,13 @@ public:
       }
     }
 
-    const bool filename_before_browser = show_filename_entry && save_file_;
     if (show_filename_entry &&
         (!add(filename_row, filename_label) ||
          !add(filename_row, filename_field_)))
       return false;
 
-    if (!add(root, outer) || !add(root, footer_padding) ||
-        !add(outer, padding) || !add(padding, page) || !add(page, title_) ||
+    if (!add(root, page_scroll_) || !add(root, footer_padding) ||
+        !add(page_scroll_, padding) || !add(padding, page) || !add(page, title_) ||
         !add(page, location_row) ||
         (save_files_panel != nullptr && !add(page, save_files_panel)) ||
         !add(location_row, location_actions) ||
@@ -699,7 +704,6 @@ public:
         !add(new_folder_form_, new_folder_actions) ||
         !add(new_folder_actions, new_folder_create_button_) ||
         !add(new_folder_actions, new_folder_cancel_button_) ||
-        (filename_before_browser && !add(page, filename_row)) ||
         !add(page, controls) || !add(controls, search_sort_controls) ||
         !add(search_sort_controls, search_field_) ||
         !add(search_sort_controls, sort_dropdown_) ||
@@ -710,21 +714,27 @@ public:
         (filter_dropdown_ != nullptr &&
          !add(toggle_filter_controls, filter_dropdown_)) ||
         (choices_panel != nullptr && !add(page, choices_panel)) ||
-        !add(page, storage_view_widget_) || !add(page, browser_body_) ||
-        !add(browser_body_, list_scroll_) ||
-        !add(browser_body_, preview_panel_) ||
+        !add(page, storage_view_widget_) ||
+        !add(page, compact_preview_slot_) ||
+        !add(compact_preview_slot_, preview_panel_) ||
+        !add(page, browser_body_) || !add(browser_body_, entries_list_) ||
+        !add(browser_body_, expanded_preview_slot_) ||
         !add(preview_panel_, preview_heading_) ||
         !add(preview_panel_, preview_image_) ||
         !add(preview_panel_, preview_status_label_) ||
-        !add(list_scroll_, entries_list_) ||
-        (show_filename_entry && !filename_before_browser &&
-         !add(page, filename_row)) ||
-        !add(page, status_label_) || !add(footer_padding, footer) ||
-        !add(footer, selected_label_) || !add(footer, select) ||
+        !add(footer_padding, footer) || !add(footer, status_label_) ||
+        (show_filename_entry && !add(footer, filename_row)) ||
+        !add(footer, footer_row) || !add(footer_row, selected_label_) ||
+        !add(footer_row, footer_actions) || !add(footer_actions, cancel_button) ||
+        !add(footer_actions, select) ||
         plainroot_ui_context_set_root_v1(context_, root) !=
             PLAINROOT_UI_RESULT_OK)
       return false;
 
+    (void)plainroot_ui_widget_set_visible_v1(compact_preview_slot_, 0U);
+    (void)plainroot_ui_widget_set_visible_v1(expanded_preview_slot_, 0U);
+    (void)plainroot_ui_adaptive_box_set_fit_v1(location_row, 1U);
+    (void)plainroot_ui_adaptive_box_set_fit_v1(footer_row, 1U);
     ui_ready_ = true;
     storage_bridge_ = std::make_unique<detail::StorageBridge>(
         application_,
@@ -753,7 +763,7 @@ public:
       if (plainroot_toolkit_window_set_resize_callback_v1(
               window_, &Impl::window_resized, this) !=
           PLAINROOT_TOOLKIT_RESULT_OK)
-        detail::trace("unable to register responsive storage layout");
+        detail::trace("unable to register responsive browser layout");
       (void)plainroot_toolkit_window_set_ready_callback_v1(
           window_, &Impl::window_ready, this);
       std::array<plainroot_toolkit_shortcut_v1, 2> shortcuts{};
@@ -868,10 +878,13 @@ public:
   void set_accept_label(std::string label) { accept_label_ = std::move(label); }
 
   void cancel() {
-    if (!finished_ && completion_ != nullptr) {
-      finished_ = true;
+    if (finished_)
+      return;
+    finished_ = true;
+    if (completion_ != nullptr)
       completion_(completion_user_data_, false, writable_, {}, nullptr, {});
-    }
+    else if (application_ != nullptr)
+      plainroot_toolkit_application_quit(application_);
   }
 
   void navigate(std::string path) {
@@ -911,12 +924,13 @@ public:
   }
 
   void update_viewport(float width, float height) {
-    update_storage_view_layout(width, height);
+    update_browser_layout(width, height);
   }
 
 private:
   void request_directory_load(bool preserve_selection) {
     if (!preserve_selection) {
+      (void)plainroot_ui_scroll_area_set_offset_v1(page_scroll_, 0.0F, 0.0F);
       selected_path_.clear();
       selected_paths_.clear();
       clear_preview();
@@ -1767,6 +1781,10 @@ private:
     }
     action.controller->update_selection_summary();
     action.controller->request_redraw();
+  }
+
+  static void cancel_activated(void *user_data, plainroot_ui_widget *) {
+    static_cast<Impl *>(user_data)->cancel();
   }
 
   static void accept_activated(void *user_data, plainroot_ui_widget *) {
@@ -2831,7 +2849,11 @@ private:
     return true;
   }
 
-  void set_status(const std::string &text) { set_label(status_label_, text); }
+  void set_status(const std::string &text) {
+    set_label(status_label_, text);
+    if (status_label_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(status_label_, !text.empty());
+  }
 
   static void window_ready(void *user_data, plainroot_toolkit_window *) {
     auto &self = *static_cast<Impl *>(user_data);
@@ -2854,17 +2876,37 @@ private:
   static void storage_locations_activated(void *user_data,
                                           plainroot_ui_widget *) {
     auto &self = *static_cast<Impl *>(user_data);
-    self.compact_storage_expanded_ = !self.compact_storage_expanded_;
-    self.update_viewport(self.last_window_width_, self.last_window_height_);
+    self.storage_expanded_ = !self.storage_expanded_;
+    (void)plainroot_ui_widget_set_visible_v1(self.storage_view_widget_,
+                                            self.storage_expanded_);
+    set_label(self.storage_toggle_button_,
+              tr(self.storage_expanded_ ? "Hide storage locations"
+                                        : "Show storage locations"));
+    self.request_redraw();
   }
 
-  void update_storage_view_layout(float width, float height) {
-    if (storage_toggle_button_ == nullptr || storage_view_widget_ == nullptr)
+  void update_browser_layout(float width, float height) {
+    if (compact_preview_slot_ == nullptr || expanded_preview_slot_ == nullptr)
       return;
-    last_window_width_ = width;
-    last_window_height_ = height;
-    const bool compact =
-        width < kCompactWindowWidth || height < kShortWindowHeight;
+    const bool expanded_preview =
+        width >= kExpandedControlsWidth + 2.0F * kPagePadding &&
+        height >= kShortWindowHeight;
+    if (expanded_preview != expanded_preview_) {
+      auto *old_slot = preview_slot();
+      auto *new_slot =
+          expanded_preview ? expanded_preview_slot_ : compact_preview_slot_;
+      if (plainroot_ui_widget_remove_child_v1(old_slot, preview_panel_) ==
+          PLAINROOT_UI_RESULT_OK) {
+        if (add(new_slot, preview_panel_)) {
+          expanded_preview_ = expanded_preview;
+          (void)plainroot_ui_widget_set_visible_v1(old_slot, 0U);
+          (void)plainroot_ui_widget_set_visible_v1(new_slot,
+                                                  !preview_path_.empty());
+        } else {
+          (void)add(old_slot, preview_panel_);
+        }
+      }
+    }
     /* Keep folder management behind overflow until all three location-action
      * groups fit inline, without shrinking their touch targets.
      */
@@ -2873,10 +2915,6 @@ private:
     if (title_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(
           title_, height < kShortWindowHeight ? 0U : 1U);
-    (void)plainroot_ui_widget_set_visible_v1(storage_toggle_button_,
-                                             compact ? 1U : 0U);
-    (void)plainroot_ui_widget_set_visible_v1(
-        storage_view_widget_, !compact || compact_storage_expanded_ ? 1U : 0U);
     if (location_folder_actions_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(location_folder_actions_,
                                                compact_actions ? 0U : 1U);
@@ -2885,11 +2923,11 @@ private:
                                                compact_actions ? 1U : 0U);
     if (!compact_actions && more_actions_menu_ != nullptr)
       (void)plainroot_ui_menu_set_open_v1(more_actions_menu_, 0U);
-    if (compact)
-      set_label(storage_toggle_button_,
-                tr(compact_storage_expanded_ ? "Hide storage locations"
-                                             : "Show storage locations"));
     request_redraw();
+  }
+
+  plainroot_ui_widget *preview_slot() const {
+    return expanded_preview_ ? expanded_preview_slot_ : compact_preview_slot_;
   }
 
   void request_preview(const std::string &path) {
@@ -2898,6 +2936,8 @@ private:
     pending_preview_pixels_.clear();
     preview_image_width_ = 0;
     preview_image_height_ = 0;
+    if (preview_slot() != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 1U);
     if (preview_panel_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 1U);
     if (preview_image_ != nullptr)
@@ -2913,6 +2953,8 @@ private:
     pending_preview_pixels_.clear();
     preview_image_width_ = 0;
     preview_image_height_ = 0;
+    if (preview_slot() != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 0U);
     if (preview_panel_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 0U);
     if (preview_image_ != nullptr)
@@ -3071,9 +3113,11 @@ private:
   plainroot_ui_widget *filter_dropdown_ = nullptr;
   plainroot_ui_widget *sort_dropdown_ = nullptr;
   plainroot_ui_widget *recent_sort_option_ = nullptr;
-  plainroot_ui_widget *list_scroll_ = nullptr;
+  plainroot_ui_widget *page_scroll_ = nullptr;
   plainroot_ui_widget *browser_body_ = nullptr;
   plainroot_ui_widget *entries_list_ = nullptr;
+  plainroot_ui_widget *compact_preview_slot_ = nullptr;
+  plainroot_ui_widget *expanded_preview_slot_ = nullptr;
   plainroot_ui_widget *preview_panel_ = nullptr;
   plainroot_ui_widget *preview_heading_ = nullptr;
   plainroot_ui_widget *preview_image_ = nullptr;
@@ -3086,9 +3130,8 @@ private:
   uint32_t preview_image_width_ = 0;
   uint32_t preview_image_height_ = 0;
   bool renderer_ready_ = false;
-  bool compact_storage_expanded_ = false;
-  float last_window_width_ = 0.0F;
-  float last_window_height_ = 0.0F;
+  bool storage_expanded_ = false;
+  bool expanded_preview_ = false;
   plainroot_ui_widget *title_ = nullptr;
   std::string preview_path_;
   std::vector<uint8_t> pending_preview_pixels_;
