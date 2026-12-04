@@ -1129,7 +1129,8 @@ int run_pointer_activation_test(bool multiple) {
         return plainroot_ui_context_handle_event_v1(context.get(), &event) == PLAINROOT_UI_RESULT_OK;
       };
       return send(from, PLAINROOT_UI_EVENT_POINTER_DOWN) &&
-          send(to, PLAINROOT_UI_EVENT_POINTER_MOVE) && send(to, PLAINROOT_UI_EVENT_POINTER_UP);
+          send(to, PLAINROOT_UI_EVENT_POINTER_MOVE) && checked(from) && checked(to) &&
+          !selection.called && send(to, PLAINROOT_UI_EVENT_POINTER_UP);
     };
     for (const char *view : {"List", "Grid"}) {
       const auto *mode = find_widget(root, view, PLAINROOT_UI_WIDGET_CHIP);

@@ -1996,12 +1996,32 @@ private:
     return last_hit;
   }
 
-  static void band_selected(void *data, plainroot_ui_widget *, const plainroot_ui_rect_v1 *bounds,
-                            uint32_t mods) {
+  static void band_selected(void *data, plainroot_ui_widget *, uint32_t phase,
+                            const plainroot_ui_rect_v1 *bounds, uint32_t mods) {
     auto &self = *static_cast<Impl *>(data);
+    const bool additive = mods & PLAINROOT_UI_MODIFIER_CONTROL;
+    if (phase != PLAINROOT_UI_RUBBER_BAND_COMMIT) {
+      std::unordered_set<std::string_view> selected;
+      if (!bounds || additive)
+        selected.insert(self.selected_paths_.begin(), self.selected_paths_.end());
+      size_t count = 0;
+      self.range_selecting_ = true;
+      for (const auto &entry : self.actions_) {
+        if (!entry->selection_control) continue;
+        const bool checked = selected.contains(entry->path) ||
+            (bounds && plainroot::toolkit::browser_band_hits(*bounds, entry->row));
+        plainroot_ui_checkbox_set_checked_v1(entry->selection_control, checked);
+        count += checked;
+      }
+      self.range_selecting_ = false;
+      set_label(self.selected_label_, self.selection_summary(count));
+      self.request_redraw();
+      return;
+    }
     auto *last = self.select_multiple_entries([&](const EntryAction &entry, size_t) {
       return plainroot::toolkit::browser_band_hits(*bounds, entry.row);
-    }, mods & PLAINROOT_UI_MODIFIER_CONTROL);
+    }, additive);
+    self.update_selection_summary();
     if (last) {
       self.range_anchor_ = last->path;
       plainroot_ui_widget_accessibility_perform_action_v1(last->control(), PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
@@ -2103,10 +2123,10 @@ private:
     auto &action = *static_cast<EntryAction *>(user_data);
     if (action.controller == nullptr || widget == nullptr)
       return;
-    if (action.controller->location_request_pending_)
-      action.controller->close_location_entry(false);
     if (action.controller->setting_symlink_selection_ || action.controller->range_selecting_)
       return;
+    if (action.controller->location_request_pending_)
+      action.controller->close_location_entry(false);
     uint32_t checked = 0;
     if (plainroot_ui_checkbox_get_checked_v1(widget, &checked) !=
         PLAINROOT_UI_RESULT_OK)
@@ -2448,19 +2468,21 @@ private:
     }
   }
 
-  std::string selection_summary() const {
+  std::string selection_summary() const { return selection_summary(selected_paths_.size()); }
+
+  std::string selection_summary(size_t selected_count) const {
     char formatted_count[64]{};
     size_t formatted_length = 0;
     const char *language_tag = plainroot_i18n_language_tag_v1();
     if (language_tag == nullptr)
       language_tag = "en";
     const auto number_result = plainroot_i18n_format_number_for_tag_v1(
-        language_tag, static_cast<double>(selected_paths_.size()), 1, 0, 0, 0,
+        language_tag, static_cast<double>(selected_count), 1, 0, 0, 0,
         formatted_count, sizeof(formatted_count), &formatted_length);
     (void)formatted_length;
     const std::string count = number_result == PLAINROOT_I18N_RESULT_OK
                                   ? formatted_count
-                                  : std::to_string(selected_paths_.size());
+                                  : std::to_string(selected_count);
     const std::string format = select_directory_
                                    ? tr("Selected folders: %s")
                                    : tr("Selected files: %s");
@@ -2981,7 +3003,7 @@ private:
   }
 
   void render_entries() {
-    plainroot_ui_widget_set_rubber_band_handler_v1(grid_view_ ? entries_grid_ : entries_list_,
+    plainroot_ui_widget_set_rubber_band_handler_v2(grid_view_ ? entries_grid_ : entries_list_,
         allow_multiple_ ? &Impl::band_selected : nullptr, this);
     plainroot_toolkit_tile_images_clear_v1(tile_images_);
     if (file_actions_ != nullptr)
