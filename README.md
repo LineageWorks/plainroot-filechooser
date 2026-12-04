@@ -79,6 +79,9 @@ shows size, file type, and modified time together; metadata is read
 asynchronously on the directory worker only when details are shown or a
 metadata sort is selected. Choosing a metadata sort also enables the details
 view, and folders show their type instead of a misleading allocated size.
+Click an entry to select it. Double-click to open it, or right-click to
+select it and open its actions. The Menu key and Shift+F10 open actions
+for the focused entry.
 Selecting an image displays an aspect-preserving thumbnail in an adaptive
 preview pane. The preview uses `plainroot-image` decoders, including static SVG
 plus PNG-backed ICO and ICNS artwork. SVGs rasterize for the preview viewport;

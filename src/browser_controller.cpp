@@ -1866,12 +1866,31 @@ private:
     request_redraw();
   }
 
-  static void entry_activated(void *user_data, plainroot_ui_widget *widget) {
+  static void entry_activated(void *user_data, plainroot_ui_widget *) {
     auto &action = *static_cast<EntryAction *>(user_data);
     action.controller->select_entry(action);
-    if (widget != nullptr && action.controller->file_actions_ != nullptr)
-      plainroot_toolkit_file_actions_show_v1(action.controller->file_actions_,
-          widget, action.path.c_str(), action.controller->current_path_.c_str());
+  }
+
+  static void entry_context_menu(void *user_data, plainroot_ui_widget *) {
+    auto &action = *static_cast<EntryAction *>(user_data);
+    auto &self = *action.controller;
+    if (!self.file_actions_) return;
+    self.select_entry(action);
+    auto *anchor = action.selection_control ? action.selection_control : action.tile;
+    if (action.selection_control) {
+      uint32_t checked = 0;
+      if (plainroot_ui_checkbox_get_checked_v1(anchor, &checked) != PLAINROOT_UI_RESULT_OK)
+        return;
+      if (!checked) {
+        plainroot_ui_checkbox_set_checked_v1(anchor, 1);
+        if (action.kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK) {
+          self.pending_action_menu_path_ = action.path;
+          return;
+        }
+      }
+    }
+    plainroot_toolkit_file_actions_show_v1(self.file_actions_, anchor,
+        action.path.c_str(), self.current_path_.c_str());
   }
 
   static void entry_double_clicked(void *user_data, plainroot_ui_widget *) {
@@ -1948,7 +1967,6 @@ private:
       (void)plainroot_ui_checkbox_set_checked_v1(widget, 0U);
       action.controller->setting_symlink_selection_ = false;
       (void)plainroot_ui_widget_set_enabled_v1(widget, 0U);
-      action.controller->pending_action_menu_path_ = action.path;
       action.controller->inspect_symlink_selection(action.path);
       return;
     }
@@ -1984,9 +2002,6 @@ private:
       }
     }
     action.controller->update_selection_summary();
-    if (checked != 0U && action.controller->file_actions_ != nullptr)
-      plainroot_toolkit_file_actions_show_v1(action.controller->file_actions_, widget,
-          action.path.c_str(), action.controller->current_path_.c_str());
     action.controller->request_redraw();
   }
 
@@ -3013,6 +3028,8 @@ private:
       const char *type = entry->kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY ? "inode/directory" :
           entry->mime_types.empty() ? nullptr : entry->mime_types.front().c_str();
       plainroot_toolkit_tile_images_add_v1(tile_images_, image_control, action->path.c_str(), type, grid_view_);
+      (void)plainroot_ui_widget_set_context_menu_handler_v1(
+          row, &Impl::entry_context_menu, action.get());
       rows_.push_back(row);
       actions_.push_back(std::move(action));
     }

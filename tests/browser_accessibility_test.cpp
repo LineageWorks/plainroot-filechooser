@@ -1038,13 +1038,23 @@ int run_pointer_activation_test(bool multiple) {
   g_usleep(450000);
   uint32_t redraw = 0, active = 0;
   const plainroot_ui_widget *menu = nullptr;
+  const auto menu_open = [&] {
+    return plainroot_ui_context_accessible_surface_v1(context.get(), 1, &menu) ==
+               PLAINROOT_UI_RESULT_OK &&
+           find_widget(menu, "Open", PLAINROOT_UI_WIDGET_MENU_ITEM) != nullptr;
+  };
+  const auto right_click = [&](const plainroot_ui_widget *widget) {
+    const auto rect = widget_bounds(widget);
+    return plainroot_ui_context_request_context_menu_v1(
+        context.get(), 0, rect.x + rect.width * 0.5F, rect.y + rect.height * 0.5F) != 0;
+  };
   if (!require(plainroot_ui_context_advance_animations_v1(context.get(), 0.45F, &redraw, &active) == PLAINROOT_UI_RESULT_OK &&
-                   layout() && !selection.called &&
-                   plainroot_ui_context_accessible_surface_v1(context.get(), 1, &menu) == PLAINROOT_UI_RESULT_OK &&
-                   find_widget(menu, "Open", PLAINROOT_UI_WIDGET_MENU_ITEM) != nullptr,
-               "single click selects the folder and opens actions")) return 1;
+                   layout() && !selection.called && !menu_open(),
+               "single click selects the folder without opening actions")) return 1;
   if (!require(wait_for([&] { return find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr; }),
                "selection loads folder metadata")) return 1;
+  if (!require(right_click(folder_control) && layout() && menu_open(),
+               "right click opens folder actions")) return 1;
   if (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) && layout(), "dismiss folder actions")) return 1;
   const auto incoming = temporary_config.browse_directory() / "download.part";
   const auto renamed = temporary_config.browse_directory() / "download.txt";
@@ -1068,6 +1078,21 @@ int run_pointer_activation_test(bool multiple) {
                    !selection.called,
                "double click enters folder without completing request")) return 1;
   const auto *file_control = find_widget(root, "document.txt", multiple ? PLAINROOT_UI_WIDGET_CHECKBOX : PLAINROOT_UI_WIDGET_BUTTON);
+  if (multiple) {
+    const auto *grid = find_widget(root, "Grid", PLAINROOT_UI_WIDGET_CHIP);
+    if (!require(dispatch_pointer_click(context.get(), grid) && layout(), "show grid view"))
+      return 1;
+  }
+  file_control = find_widget(root, "document.txt", file_role);
+  if (!require(file_control && right_click(file_control) && layout() && menu_open() &&
+                   !selection.called,
+               "right click opens actions on a previously unselected file")) return 1;
+  plainroot_ui_accessibility_info_v1 selected{};
+  selected.struct_size = sizeof(selected);
+  if (!require(plainroot_ui_widget_accessibility_v1(file_control, &selected) == PLAINROOT_UI_RESULT_OK &&
+                   (selected.state & PLAINROOT_UI_WIDGET_STATE_CHECKED) != 0,
+               "right click selects the file")) return 1;
+  if (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) && layout(), "dismiss file actions")) return 1;
   if (!require(dispatch_pointer_click(context.get(), file_control) &&
                    dispatch_pointer_click(context.get(), file_control) &&
                    selection.called && selection.accepted && selection.paths.size() == 1U &&
