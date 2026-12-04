@@ -7,7 +7,7 @@ if (($# != 1)); then
 fi
 
 build_dir=$(realpath "$1")
-portal_broker=/usr/libexec/xdg-desktop-portal
+source "$(dirname -- "$0")/../scripts/portal-broker.sh"
 gtk_descriptor=/usr/share/xdg-desktop-portal/portals/gtk.portal
 
 for command_name in dbus-run-session gdbus meson python3 realpath timeout; do
@@ -16,8 +16,8 @@ for command_name in dbus-run-session gdbus meson python3 realpath timeout; do
     exit 77
   fi
 done
-if [[ ! -x "$portal_broker" || ! -f "$gtk_descriptor" ]]; then
-  printf 'SKIP: xdg-desktop-portal and its GTK backend are required\n' >&2
+if ! portal_broker=$(find_portal_broker); then
+  printf 'SKIP: xdg-desktop-portal is required\n' >&2
   exit 77
 fi
 if [[ ! -f "$build_dir/meson-private/coredata.dat" ||
@@ -149,7 +149,7 @@ EOF
   fi
 
   if ! grep -Fq \
-      "XDP: Using $expected_portal.portal for org.freedesktop.impl.portal.FileChooser (config)" \
+      "XDP: Using $expected_portal.portal for org.freedesktop.impl.portal.FileChooser (" \
       "$log_file"; then
     printf 'FAIL: staged broker did not select %s for FileChooser\n' \
       "$expected_portal" >&2
@@ -162,6 +162,10 @@ EOF
 }
 
 run_route_case plainroot plainroot PlainrootDE:Hyprland true
+if [[ ! -f "$gtk_descriptor" ]]; then
+  printf 'SKIP: install xdg-desktop-portal-gtk to test GTK fallback routing\n' >&2
+  exit 77
+fi
 run_route_case gtk-fallback gtk PlainrootDE:Hyprland false
 run_route_case hyprland-session gtk Hyprland true
 

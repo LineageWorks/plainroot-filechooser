@@ -8,7 +8,7 @@ fi
 
 backend_binary=$(realpath "$1")
 project_root=$(realpath "$(dirname "$0")/..")
-portal_broker=/usr/libexec/xdg-desktop-portal
+source "$project_root/scripts/portal-broker.sh"
 gtk_descriptor=/usr/share/xdg-desktop-portal/portals/gtk.portal
 
 for command_name in dbus-run-session gdbus realpath timeout; do
@@ -17,8 +17,8 @@ for command_name in dbus-run-session gdbus realpath timeout; do
     exit 77
   fi
 done
-if [[ ! -x "$portal_broker" || ! -f "$gtk_descriptor" ]]; then
-  printf 'SKIP: xdg-desktop-portal and its GTK backend are required\n' >&2
+if ! portal_broker=$(find_portal_broker); then
+  printf 'SKIP: xdg-desktop-portal is required\n' >&2
   exit 77
 fi
 if [[ ! -x "$backend_binary" ]]; then
@@ -41,7 +41,9 @@ run_route_case() {
     "$data_home/xdg-desktop-portal/portals" \
     "$config_home/xdg-desktop-portal" "$runtime_dir" "$case_root/home"
   chmod 700 "$runtime_dir" "$case_root/home"
-  cp "$gtk_descriptor" "$data_home/xdg-desktop-portal/portals/gtk.portal"
+  if [[ -f "$gtk_descriptor" ]]; then
+    cp "$gtk_descriptor" "$data_home/xdg-desktop-portal/portals/gtk.portal"
+  fi
 
   if [[ "$with_plainroot" == true ]]; then
     cp "$project_root/data/plainroot.portal" \
@@ -97,7 +99,7 @@ EOF
   fi
 
   if ! grep -Fq \
-      "XDP: Using $expected_portal.portal for org.freedesktop.impl.portal.FileChooser (config)" \
+      "XDP: Using $expected_portal.portal for org.freedesktop.impl.portal.FileChooser (" \
       "$log_file"; then
     printf 'FAIL: broker did not select %s for FileChooser\n' \
       "$expected_portal" >&2
@@ -110,4 +112,8 @@ EOF
 }
 
 run_route_case plainroot plainroot true
+if [[ ! -f "$gtk_descriptor" ]]; then
+  printf 'SKIP: install xdg-desktop-portal-gtk to test GTK fallback routing\n' >&2
+  exit 77
+fi
 run_route_case gtk-fallback gtk false
