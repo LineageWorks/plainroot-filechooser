@@ -570,3 +570,6 @@ msgstr "Speicherorte anzeigen"
 
 msgid "Hide storage locations"
 msgstr "Speicherorte ausblenden"
+
+msgid "File system"
+msgstr "Dateisystem"

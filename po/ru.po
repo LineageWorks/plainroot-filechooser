@@ -571,3 +571,6 @@ msgstr "Показать места хранения"
 
 msgid "Hide storage locations"
 msgstr "Скрыть места хранения"
+
+msgid "File system"
+msgstr "Файловая система"

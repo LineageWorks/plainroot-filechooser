@@ -571,3 +571,6 @@ msgstr "إظهار مواقع التخزين"
 
 msgid "Hide storage locations"
 msgstr "إخفاء مواقع التخزين"
+
+msgid "File system"
+msgstr "نظام الملفات"

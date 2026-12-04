@@ -440,7 +440,8 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
     return plainroot_ui_context_layout_v1(context.get(), &bounds) ==
            PLAINROOT_UI_RESULT_OK;
   };
-  const auto pump_until = [&](const auto &predicate) {
+  const auto pump_until = [&](const auto &predicate, float width = 390.0F,
+                              float height = 844.0F) {
     const auto deadline = std::chrono::steady_clock::now() +
                           std::chrono::seconds(5);
     while (!predicate()) {
@@ -450,7 +451,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
       const auto remaining = std::chrono::duration_cast<
           std::chrono::milliseconds>(deadline - now);
       (void)task_queue.dispatch_one(remaining);
-      if (!layout_at(390.0F, 844.0F))
+      if (!layout_at(width, height))
         return false;
     }
     return true;
@@ -757,8 +758,8 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
                "RTL phone cancels the New folder form by pointer"))
     return 1;
 
-  if (!require(layout_at(1024.0F, 768.0F),
-               "RTL tablet landscape interaction layout"))
+  if (!require(layout_at(900.0F, 768.0F),
+               "RTL compact landscape interaction layout"))
     return 1;
   const auto *places =
       find_widget(root, places_label, PLAINROOT_UI_WIDGET_DROPDOWN);
@@ -860,6 +861,26 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
     return 1;
   if (!require(layout_at(1366.0F, 768.0F),
                "RTL laptop layout after adding bookmark"))
+    return 1;
+  const auto *drawer = find_widget(root, places_label, PLAINROOT_UI_WIDGET_LIST_BOX);
+  const auto bookmark_name = temporary_config.browse_directory().filename().string();
+  const auto *pinned = find_widget(drawer, bookmark_name, PLAINROOT_UI_WIDGET_NAVIGATION_DRAWER_ITEM);
+  if (!require(fits_viewport(pinned, 1366.0F, 768.0F) &&
+                   widget_bounds(pinned).x > widget_bounds(wide_filter).x &&
+                   find_widget(root, places_label, PLAINROOT_UI_WIDGET_DROPDOWN) == nullptr,
+               "RTL sidebar shows the new bookmark at the leading edge"))
+    return 1;
+  const auto *filesystem = find_widget(drawer, localized("File system"),
+                                       PLAINROOT_UI_WIDGET_NAVIGATION_DRAWER_ITEM);
+  if (!require(dispatch_pointer_click(context.get(), filesystem) &&
+                   pump_until([&] {
+                     return find_widget(root, "etc/", PLAINROOT_UI_WIDGET_BUTTON) != nullptr;
+                   }, 1366.0F, 768.0F) &&
+                   dispatch_pointer_click(context.get(), pinned) &&
+                   pump_until([&] {
+                     return find_widget(root, "picture.png", PLAINROOT_UI_WIDGET_BUTTON) != nullptr;
+                   }, 1366.0F, 768.0F),
+               "sidebar destinations navigate to the filesystem and back to the bookmark"))
     return 1;
   const auto *wide_remove_bookmark =
       find_widget(root, remove_bookmark_label, PLAINROOT_UI_WIDGET_BUTTON);

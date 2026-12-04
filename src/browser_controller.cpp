@@ -53,6 +53,8 @@ constexpr float kExpandedMetadataRowWidth = 840.0F;
 constexpr float kInlineControlsWidth = 760.0F;
 constexpr float kLocationActionsInlineWidth = 1280.0F;
 constexpr float kExpandedControlsWidth = 800.0F;
+constexpr float kPlacesSidebarWidth = 192.0F;
+constexpr float kPlacesSidebarBreakpoint = 960.0F;
 constexpr float kPreviewWidth = 256.0F;
 constexpr float kPreviewHeight = 192.0F;
 constexpr std::array<const char *, 9> kSortOptionMessages{
@@ -163,13 +165,32 @@ public:
 
   struct Place {
     std::string label;
-    std::string path;
+    std::string path; // Recent has no filesystem path.
+    uint32_t icon = PLAINROOT_UI_ICON_FOLDER;
   };
 
   bool create_ui() {
     initialize_places();
     auto *root = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 1.0F);
+    auto *panes = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_HORIZONTAL, 0.0F, 1.0F);
+    sidebar_ = plainroot_ui_vertical_scroll_area_create_v1(
+        context_, kPlacesSidebarWidth, 0.0F, 0.0F);
+    auto *sidebar_padding = plainroot_ui_padding_create_v1(
+        context_, kPagePadding, kPagePadding, 0.0F, kPagePadding, 1.0F);
+    auto *sidebar_content = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_VERTICAL, kContentSpacing, 0.0F);
+    auto *places_title = make_label("Places", 0.0F);
+    places_drawer_ = plainroot_ui_navigation_drawer_create_v1(
+        context_, 0.0F, &Impl::place_changed, this);
+    set_accessible_name(places_drawer_, tr("Places"));
+    if (!add(panes, sidebar_) || !add(sidebar_, sidebar_padding) ||
+        !add(sidebar_padding, sidebar_content) || !add(sidebar_content, places_title) ||
+        !add(sidebar_content, places_drawer_))
+      return false;
+    (void)plainroot_ui_label_set_typography_v1(places_title, PLAINROOT_UI_LABEL_TITLE_MEDIUM);
+    (void)plainroot_ui_widget_set_visible_v1(sidebar_, 0U);
     page_scroll_ =
         plainroot_ui_vertical_scroll_area_create_v1(context_, 0, 0, 1.0F);
     auto *padding = plainroot_ui_padding_create_v1(
@@ -231,9 +252,7 @@ public:
     location_path_row_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 1.0F);
     auto *up = make_button("Up", &Impl::up_activated);
-    auto *home = make_button("Home", &Impl::home_activated);
     location_button_ = make_button("Location", &Impl::location_activated);
-    recent_button_ = make_button("Recent", &Impl::recent_activated);
     const std::string places_hint = tr("Places");
     places_dropdown_ = plainroot_ui_dropdown_create_v1(
         context_, places_hint.c_str(),
@@ -263,9 +282,7 @@ public:
         make_button("Bookmark folder", &Impl::bookmark_activated);
     new_folder_button_ = make_button("New folder", &Impl::new_folder_activated);
     set_text_button_style(up);
-    set_text_button_style(home);
     set_text_button_style(location_button_);
-    set_text_button_style(recent_button_);
     set_text_button_style(bookmark_button_);
     set_text_button_style(new_folder_button_);
     location_entry_row_ = plainroot_ui_adaptive_box_create_v1(
@@ -509,11 +526,11 @@ public:
         location_navigation_actions == nullptr ||
         location_places_actions == nullptr ||
         location_folder_actions_ == nullptr || up == nullptr ||
-        home == nullptr || location_button_ == nullptr ||
+        location_button_ == nullptr ||
         location_path_row_ == nullptr || location_entry_row_ == nullptr ||
         location_entry_actions_ == nullptr || location_field_ == nullptr ||
         location_go_button_ == nullptr || location_cancel_button_ == nullptr ||
-        recent_button_ == nullptr || places_dropdown_ == nullptr ||
+        places_dropdown_ == nullptr ||
         more_actions_button_ == nullptr || more_actions_menu_ == nullptr ||
         bookmark_menu_item_ == nullptr || new_folder_menu_item_ == nullptr ||
         bookmark_button_ == nullptr || new_folder_button_ == nullptr ||
@@ -673,15 +690,13 @@ public:
          !add(filename_row, filename_field_)))
       return false;
 
-    if (!add(root, page_scroll_) || !add(root, footer_padding) ||
+    if (!add(root, panes) || !add(panes, page_scroll_) || !add(root, footer_padding) ||
         !add(page_scroll_, padding) || !add(padding, page) || !add(page, title_) ||
         !add(page, location_row) ||
         (save_files_panel != nullptr && !add(page, save_files_panel)) ||
         !add(location_row, location_actions) ||
         !add(location_actions, location_navigation_actions) ||
         !add(location_navigation_actions, up) ||
-        !add(location_navigation_actions, home) ||
-        !add(location_navigation_actions, recent_button_) ||
         !add(location_actions, location_places_actions) ||
         !add(location_places_actions, places_dropdown_) ||
         !add(location_places_actions, more_actions_button_) ||
@@ -907,6 +922,7 @@ public:
       (void)plainroot_ui_widget_set_visible_v1(new_folder_form_, 0U);
     current_path_ = std::move(path);
     recent_mode_ = false;
+    sync_place_selection();
     sort_order_ = detail::DirectorySortOrder::name_ascending;
     if (recent_sort_option_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(recent_sort_option_, 0U);
@@ -1052,12 +1068,6 @@ private:
       return;
     }
     self.navigate(parent_path(self.current_path_));
-  }
-
-  static void home_activated(void *user_data, plainroot_ui_widget *) {
-    auto &self = *static_cast<Impl *>(user_data);
-    const char *home = std::getenv("HOME");
-    self.navigate(home != nullptr && home[0] == '/' ? home : "/");
   }
 
   static void location_activated(void *user_data, plainroot_ui_widget *) {
@@ -1219,6 +1229,7 @@ private:
   static void recent_activated(void *user_data, plainroot_ui_widget *) {
     auto &self = *static_cast<Impl *>(user_data);
     self.recent_mode_ = true;
+    self.sync_place_selection();
     self.sort_order_ = detail::DirectorySortOrder::recent_first;
     if (self.recent_sort_option_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(self.recent_sort_option_, 1U);
@@ -1238,6 +1249,9 @@ private:
 
   void rebuild_places_model() {
     places_.clear();
+    places_.push_back({tr("Home"), g_get_home_dir(), PLAINROOT_UI_ICON_HOME});
+    places_.push_back({tr("Recent"), {}, 0});
+    places_.push_back({tr("File system"), "/", PLAINROOT_UI_ICON_DEVICES});
     const struct {
       const char *label;
       GUserDirectory directory;
@@ -1277,57 +1291,54 @@ private:
   }
 
   bool populate_place_options() {
-    if (places_dropdown_ == nullptr)
-      return false;
-    for (plainroot_ui_widget *option : place_option_widgets_) {
+    for (const auto &[option, item] : place_widgets_) {
       (void)plainroot_ui_widget_remove_child_v1(places_dropdown_, option);
+      (void)plainroot_ui_widget_remove_child_v1(places_drawer_, item);
       (void)plainroot_ui_widget_destroy_subtree_v1(option);
+      (void)plainroot_ui_widget_destroy_subtree_v1(item);
     }
-    place_option_widgets_.clear();
-
-    const auto add_option = [this](const std::string &label, int32_t value) {
+    place_widgets_.clear();
+    const auto add_place = [this](const Place &place, int32_t index) {
+      const auto length = static_cast<uint32_t>(place.label.size());
       auto *option = plainroot_ui_list_box_option_create_v1(
-          context_, label.c_str(), static_cast<uint32_t>(label.size()), value,
-          0.0F);
-      if (option == nullptr || !add(places_dropdown_, option))
+          context_, place.label.c_str(), length, index, 0.0F);
+      auto *item = plainroot_ui_navigation_drawer_item_create_v2(
+          context_, place.label.c_str(), length, index, place.icon, 0.0F);
+      if (!add(places_dropdown_, option) || !add(places_drawer_, item))
         return false;
-      place_option_widgets_.push_back(option);
+      place_widgets_.emplace_back(option, item);
+      if (index == -1) {
+        // Direct paths can be outside every saved place.
+        (void)plainroot_ui_widget_set_visible_v1(option, 0U);
+        (void)plainroot_ui_widget_set_visible_v1(item, 0U);
+      }
       return true;
     };
-
-    if (places_.empty()) {
-      if (!add_option(tr("No places available"), 0) ||
-          plainroot_ui_widget_set_enabled_v1(places_dropdown_, 0U) !=
-              PLAINROOT_UI_RESULT_OK)
-        return false;
-    } else {
-      for (size_t index = 0; index < places_.size(); ++index) {
-        if (index > static_cast<size_t>(std::numeric_limits<int32_t>::max()) ||
-            !add_option(places_[index].label, static_cast<int32_t>(index)))
-          return false;
-      }
-      if (plainroot_ui_widget_set_enabled_v1(places_dropdown_, 1U) !=
-          PLAINROOT_UI_RESULT_OK)
+    if (!add_place({tr("Places"), {}, 0}, -1))
+      return false;
+    for (size_t index = 0; index < places_.size(); ++index) {
+      if (index > static_cast<size_t>(std::numeric_limits<int32_t>::max()) ||
+          !add_place(places_[index], static_cast<int32_t>(index)))
         return false;
     }
+    sync_place_selection();
+    return true;
+  }
 
-    size_t selected_index = 0;
-    if (!current_path_.empty()) {
-      const std::string current =
-          detail::canonical_local_path(current_path_);
-      const auto current_place = std::find_if(
-          places_.begin(), places_.end(), [&current](const Place &place) {
-            return detail::canonical_local_path(place.path) == current;
-          });
-      if (current_place != places_.end())
-        selected_index = static_cast<size_t>(
-            std::distance(places_.begin(), current_place));
+  void sync_place_selection() {
+    const std::string current = detail::canonical_local_path(current_path_);
+    int32_t selected = -1;
+    for (size_t index = 0; index < places_.size(); ++index) {
+      const auto &path = places_[index].path;
+      if (path.empty() ? recent_mode_ : (!recent_mode_ && path == current)) {
+        selected = static_cast<int32_t>(index);
+        break;
+      }
     }
     initializing_places_dropdown_ = true;
-    const auto result = plainroot_ui_dropdown_set_value_v1(
-        places_dropdown_, static_cast<int32_t>(selected_index));
+    (void)plainroot_ui_dropdown_set_value_v1(places_dropdown_, selected);
+    (void)plainroot_ui_navigation_drawer_set_value_v1(places_drawer_, selected);
     initializing_places_dropdown_ = false;
-    return result == PLAINROOT_UI_RESULT_OK;
   }
 
   bool current_path_is_bookmarked() const {
@@ -1427,12 +1438,17 @@ private:
       return;
     int32_t selected = -1;
     uint32_t has_value = 0;
-    if (plainroot_ui_dropdown_get_value_v1(widget, &selected, &has_value) !=
-            PLAINROOT_UI_RESULT_OK ||
-        has_value == 0U || selected < 0 ||
+    const auto result = widget == self.places_drawer_
+        ? plainroot_ui_navigation_drawer_get_value_v1(widget, &selected, &has_value)
+        : plainroot_ui_dropdown_get_value_v1(widget, &selected, &has_value);
+    if (result != PLAINROOT_UI_RESULT_OK || has_value == 0U || selected < 0 ||
         static_cast<size_t>(selected) >= self.places_.size())
       return;
-    self.navigate(self.places_[static_cast<size_t>(selected)].path);
+    const auto &path = self.places_[static_cast<size_t>(selected)].path;
+    if (path.empty())
+      recent_activated(user_data, nullptr);
+    else
+      self.navigate(path);
   }
 
   static void new_folder_activated(void *user_data, plainroot_ui_widget *) {
@@ -2626,7 +2642,7 @@ private:
       action->path = entry->path.empty() ? join_path(current_path_, entry->name)
                                          : entry->path;
       action->kind = entry->kind;
-      auto *row = plainroot_ui_list_item_create_v1(context_, 1.0F);
+      auto *row = plainroot_ui_list_item_create_v1(context_, 0.0F);
       const bool has_recent_path = !entry->path.empty();
       plainroot_ui_widget *control = nullptr;
       plainroot_ui_widget *entry_content = nullptr;
@@ -2676,6 +2692,14 @@ private:
           control = nullptr;
         entry_content = control;
       }
+      auto *name_row = plainroot_ui_box_create_v1(
+          context_, PLAINROOT_UI_AXIS_HORIZONTAL, kContentSpacing, 1.0F);
+      auto *icon = plainroot_ui_icon_create_v2(
+          context_, entry->kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY
+                        ? PLAINROOT_UI_ICON_FOLDER : PLAINROOT_UI_ICON_INSERT_DRIVE_FILE,
+          20.0F, PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, nullptr, 0, 1U, 0.0F);
+      entry_content = add(name_row, icon) && add(name_row, entry_content)
+                          ? name_row : nullptr;
       const bool has_metadata = !metadata_displays.empty();
       const bool needs_entry_column = has_recent_path || has_metadata;
       auto *row_layout = needs_entry_column
@@ -2888,8 +2912,12 @@ private:
   void update_browser_layout(float width, float height) {
     if (compact_preview_slot_ == nullptr || expanded_preview_slot_ == nullptr)
       return;
+    const bool show_sidebar = width >= kPlacesSidebarBreakpoint && height >= kShortWindowHeight;
+    (void)plainroot_ui_widget_set_visible_v1(sidebar_, show_sidebar);
+    (void)plainroot_ui_widget_set_visible_v1(places_dropdown_, !show_sidebar);
+    const float content_width = width - (show_sidebar ? kPlacesSidebarWidth : 0.0F);
     const bool expanded_preview =
-        width >= kExpandedControlsWidth + 2.0F * kPagePadding &&
+        content_width >= kExpandedControlsWidth + 2.0F * kPagePadding &&
         height >= kShortWindowHeight;
     if (expanded_preview != expanded_preview_) {
       auto *old_slot = preview_slot();
@@ -3073,7 +3101,7 @@ private:
   std::vector<BrowserChoiceSelection> choice_selections_;
   std::vector<detail::Bookmark> bookmarks_;
   std::vector<Place> places_;
-  std::vector<plainroot_ui_widget *> place_option_widgets_;
+  std::vector<std::pair<plainroot_ui_widget *, plainroot_ui_widget *>> place_widgets_;
   std::string status_error_;
   std::vector<detail::DirectoryEntry> entries_;
   std::vector<plainroot_ui_widget *> rows_;
@@ -3101,8 +3129,9 @@ private:
   plainroot_ui_widget *search_field_ = nullptr;
   plainroot_ui_widget *hidden_switch_ = nullptr;
   plainroot_ui_widget *details_switch_ = nullptr;
+  plainroot_ui_widget *sidebar_ = nullptr;
+  plainroot_ui_widget *places_drawer_ = nullptr;
   plainroot_ui_widget *places_dropdown_ = nullptr;
-  plainroot_ui_widget *recent_button_ = nullptr;
   plainroot_ui_widget *bookmark_button_ = nullptr;
   plainroot_ui_widget *more_actions_button_ = nullptr;
   plainroot_ui_widget *more_actions_menu_ = nullptr;

@@ -570,3 +570,6 @@ msgstr "הצג מיקומי אחסון"
 
 msgid "Hide storage locations"
 msgstr "הסתר מיקומי אחסון"
+
+msgid "File system"
+msgstr "מערכת הקבצים"
