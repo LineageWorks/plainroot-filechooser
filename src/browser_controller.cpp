@@ -262,6 +262,8 @@ public:
         make_button("Show storage locations",
                     &Impl::storage_locations_activated);
     set_text_button_style(storage_toggle_button_);
+    (void)plainroot_ui_button_set_leading_icon_v1(
+        storage_toggle_button_, PLAINROOT_UI_ICON_HARD_DRIVE);
     if (storage_view_widget_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(storage_view_widget_, 0U);
 
@@ -278,19 +280,18 @@ public:
         context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);
     location_path_row_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 1.0F);
-    auto *up = make_button("Up", &Impl::up_activated);
-    location_button_ = make_button("Location", &Impl::location_activated);
+    auto *up = make_icon_button(PLAINROOT_UI_ICON_ARROW_UP, "Up",
+                                &Impl::up_activated);
+    location_button_ = make_icon_button(PLAINROOT_UI_ICON_EDIT, "Location",
+                                        &Impl::location_activated);
     const std::string places_hint = tr("Places");
     places_dropdown_ = plainroot_ui_dropdown_create_v1(
         context_, places_hint.c_str(),
         static_cast<uint32_t>(places_hint.size()), 0.0F, &Impl::place_changed,
         this);
     set_accessible_name(places_dropdown_, places_hint);
-    const std::string more_actions_label = tr("More actions");
-    more_actions_button_ = plainroot_ui_icon_button_create_v1(
-        context_, PLAINROOT_UI_ICON_MORE, more_actions_label.c_str(),
-        static_cast<uint32_t>(more_actions_label.size()), 0.0F,
-        &Impl::more_actions_activated, this);
+    more_actions_button_ = make_icon_button(
+        PLAINROOT_UI_ICON_MORE, "More actions", &Impl::more_actions_activated);
     more_actions_menu_ =
         plainroot_ui_menu_create_v1(context_, more_actions_button_, 0.0F);
     const std::string bookmark_label = tr("Bookmark folder");
@@ -311,10 +312,12 @@ public:
     bookmark_button_ =
         make_button("Bookmark folder", &Impl::bookmark_activated);
     new_folder_button_ = make_button("New folder", &Impl::new_folder_activated);
-    set_text_button_style(up);
-    set_text_button_style(location_button_);
     set_text_button_style(bookmark_button_);
     set_text_button_style(new_folder_button_);
+    (void)plainroot_ui_button_set_leading_icon_v1(
+        bookmark_button_, PLAINROOT_UI_ICON_BOOKMARK);
+    (void)plainroot_ui_button_set_leading_icon_v1(
+        new_folder_button_, PLAINROOT_UI_ICON_CREATE_NEW_FOLDER);
     location_entry_row_ = plainroot_ui_adaptive_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
         560.0F, 8.0F, 0.0F);
@@ -471,16 +474,10 @@ public:
     entries_list_ = plainroot_ui_list_create_v1(context_, 1.0F);
     entries_grid_ = plainroot_ui_adaptive_grid_create_v1(
         context_, 160.0F, 8, 8.0F, 8.0F, 1.0F);
-    const std::string list_label = tr("List");
-    const std::string grid_label = tr("Grid");
-    list_button_ = plainroot_ui_chip_create_v1(
-        context_, PLAINROOT_UI_CHIP_FILTER, list_label.c_str(),
-        static_cast<uint32_t>(list_label.size()), 1U, 0.0F,
-        &Impl::list_activated, this);
-    grid_button_ = plainroot_ui_chip_create_v1(
-        context_, PLAINROOT_UI_CHIP_FILTER, grid_label.c_str(),
-        static_cast<uint32_t>(grid_label.size()), 0U, 0.0F,
-        &Impl::grid_activated, this);
+    list_button_ = make_view_toggle(PLAINROOT_UI_ICON_VIEW_LIST, "List", true,
+                                    &Impl::list_activated);
+    grid_button_ = make_view_toggle(PLAINROOT_UI_ICON_GRID_VIEW, "Grid", false,
+                                    &Impl::grid_activated);
     auto *view_controls = plainroot_ui_wrap_create_v1(context_, 4.0F, 0.0F, 0.0F);
     compact_preview_slot_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
@@ -1185,6 +1182,27 @@ private:
                                          0.0F, callback, this);
   }
 
+  plainroot_ui_widget *make_icon_button(uint32_t icon, const char *message,
+                                       ButtonCallback callback) {
+    const std::string label = tr(message);
+    const auto length = static_cast<uint32_t>(label.size());
+    auto *button = plainroot_ui_icon_button_create_v1(
+        context_, icon, label.c_str(), length, 0.0F, callback, this);
+    (void)plainroot_ui_widget_set_tooltip_v1(button, label.c_str(), length);
+    return button;
+  }
+
+  plainroot_ui_widget *make_view_toggle(uint32_t icon, const char *message,
+                                       bool checked,
+                                       plainroot_ui_value_changed_fn callback) {
+    const std::string label = tr(message);
+    const auto length = static_cast<uint32_t>(label.size());
+    auto *button = plainroot_ui_toggle_icon_button_create_v1(
+        context_, icon, label.c_str(), length, checked, 0.0F, callback, this);
+    (void)plainroot_ui_widget_set_tooltip_v1(button, label.c_str(), length);
+    return button;
+  }
+
   plainroot_ui_widget *make_action_button(const std::string &label,
                                          ButtonCallback callback) {
     return plainroot_ui_button_create_v1(
@@ -1388,18 +1406,19 @@ private:
   void rebuild_places_model() {
     places_.clear();
     places_.push_back({tr("Home"), g_get_home_dir(), PLAINROOT_UI_ICON_HOME});
-    places_.push_back({tr("Recent"), {}, 0});
-    places_.push_back({tr("File system"), "/", PLAINROOT_UI_ICON_DEVICES});
+    places_.push_back({tr("Recent"), {}, PLAINROOT_UI_ICON_HISTORY});
+    places_.push_back({tr("File system"), "/", PLAINROOT_UI_ICON_HARD_DRIVE});
     const struct {
       const char *label;
       GUserDirectory directory;
+      uint32_t icon;
     } user_directories[] = {
-        {"Desktop", G_USER_DIRECTORY_DESKTOP},
-        {"Documents", G_USER_DIRECTORY_DOCUMENTS},
-        {"Downloads", G_USER_DIRECTORY_DOWNLOAD},
-        {"Music", G_USER_DIRECTORY_MUSIC},
-        {"Pictures", G_USER_DIRECTORY_PICTURES},
-        {"Videos", G_USER_DIRECTORY_VIDEOS},
+        {"Desktop", G_USER_DIRECTORY_DESKTOP, PLAINROOT_UI_ICON_DESKTOP_WINDOWS},
+        {"Documents", G_USER_DIRECTORY_DOCUMENTS, PLAINROOT_UI_ICON_INSERT_DRIVE_FILE},
+        {"Downloads", G_USER_DIRECTORY_DOWNLOAD, PLAINROOT_UI_ICON_DOWNLOAD},
+        {"Music", G_USER_DIRECTORY_MUSIC, PLAINROOT_UI_ICON_MUSIC_NOTE},
+        {"Pictures", G_USER_DIRECTORY_PICTURES, PLAINROOT_UI_ICON_IMAGE},
+        {"Videos", G_USER_DIRECTORY_VIDEOS, PLAINROOT_UI_ICON_MOVIE},
     };
 
     for (const auto &entry : user_directories) {
@@ -1412,7 +1431,7 @@ private:
             return place.path == path;
           });
       if (!already_added)
-        places_.push_back({tr(entry.label), path});
+        places_.push_back({tr(entry.label), path, entry.icon});
     }
 
     for (const detail::Bookmark &bookmark : bookmarks_) {
@@ -1424,7 +1443,8 @@ private:
           });
       if (!already_added)
         places_.push_back(
-            {detail::bookmark_display_name(bookmark), bookmark.path});
+            {detail::bookmark_display_name(bookmark), bookmark.path,
+             PLAINROOT_UI_ICON_BOOKMARK});
     }
   }
 
@@ -3486,11 +3506,14 @@ private:
 
   void set_grid(bool enabled) {
     auto &self = *this;
+    if (updating_view_controls_) return;
+    updating_view_controls_ = true;
+    (void)plainroot_ui_icon_button_set_checked_v1(list_button_, !enabled);
+    (void)plainroot_ui_icon_button_set_checked_v1(grid_button_, enabled);
+    updating_view_controls_ = false;
+    if (grid_view_ == enabled) return;
     if (file_actions_ != nullptr)
       plainroot_toolkit_file_actions_close_v1(file_actions_);
-    (void)plainroot_ui_chip_set_selected_v1(list_button_, !enabled);
-    (void)plainroot_ui_chip_set_selected_v1(grid_button_, enabled);
-    if (grid_view_ == enabled) return;
     plainroot_toolkit_tile_images_clear_v1(tile_images_);
     auto *old_container = self.grid_view_ ? self.entries_grid_ : self.entries_list_;
     auto *new_container = enabled ? self.entries_grid_ : self.entries_list_;
@@ -3638,6 +3661,7 @@ private:
   plainroot_ui_widget *list_button_ = nullptr;
   plainroot_ui_widget *grid_button_ = nullptr;
   bool grid_view_ = false;
+  bool updating_view_controls_ = false;
   plainroot_toolkit_tile_images *tile_images_ = nullptr;
   plainroot_toolkit_file_preview *preview_ = nullptr;
   plainroot_toolkit_file_actions *file_actions_ = nullptr;

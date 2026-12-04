@@ -647,7 +647,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
     return 1;
 
   const auto *grid_switch = find_widget(root, localized("Grid"),
-                                        PLAINROOT_UI_WIDGET_CHIP);
+                                        PLAINROOT_UI_WIDGET_BUTTON);
   if (!require(grid_switch != nullptr, "RTL grid control is accessible")) return 1;
   if (!require(plainroot_ui_widget_accessibility_perform_action_v1(
                    const_cast<plainroot_ui_widget *>(grid_switch),
@@ -708,7 +708,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
                "RTL phone layout after preview viewport checks"))
     return 1;
 
-  const auto *list_control = find_widget(root, localized("List"), PLAINROOT_UI_WIDGET_CHIP);
+  const auto *list_control = find_widget(root, localized("List"), PLAINROOT_UI_WIDGET_BUTTON);
   if (!require(list_control != nullptr &&
                    plainroot_ui_widget_accessibility_perform_action_v1(
                        const_cast<plainroot_ui_widget *>(list_control),
@@ -1133,7 +1133,7 @@ int run_pointer_activation_test(bool multiple) {
           !selection.called && send(to, PLAINROOT_UI_EVENT_POINTER_UP);
     };
     for (const char *view : {"List", "Grid"}) {
-      const auto *mode = find_widget(root, view, PLAINROOT_UI_WIDGET_CHIP);
+      const auto *mode = find_widget(root, view, PLAINROOT_UI_WIDGET_BUTTON);
       if (!require(dispatch_pointer_click(context.get(), mode) &&
                    drag("final.txt", "example.txt", 0) &&
                    !checked("document.txt") && checked("example.txt") && checked("final.txt") &&
@@ -1142,15 +1142,20 @@ int run_pointer_activation_test(bool multiple) {
                    !selection.called,
                    "rubber band selects rows and Ctrl-drag extends the selection")) return 1;
     }
-    const auto *list = find_widget(root, "List", PLAINROOT_UI_WIDGET_CHIP);
+    const auto *list = find_widget(root, "List", PLAINROOT_UI_WIDGET_BUTTON);
     if (!require(layout() && dispatch_pointer_click(context.get(), list), "return to list"))
       return 1;
     std::filesystem::remove(folder / "example.txt");
     std::filesystem::remove(folder / "final.txt");
     if (!require(wait_for([&] { return !find_widget(root, "final.txt", file_role); }), "remove range fixtures"))
       return 1;
-    const auto *grid = find_widget(root, "Grid", PLAINROOT_UI_WIDGET_CHIP);
-    if (!require(dispatch_pointer_click(context.get(), grid) && layout(), "show grid view"))
+    const auto *grid = find_widget(root, "Grid", PLAINROOT_UI_WIDGET_BUTTON);
+    uint32_t grid_checked = 0, list_checked = 1;
+    if (!require(dispatch_pointer_click(context.get(), grid) && layout() &&
+                     plainroot_ui_icon_button_get_checked_v1(grid, &grid_checked) == PLAINROOT_UI_RESULT_OK &&
+                     plainroot_ui_icon_button_get_checked_v1(list, &list_checked) == PLAINROOT_UI_RESULT_OK &&
+                     grid_checked && !list_checked,
+                 "grid and list expose mutually exclusive checked states"))
       return 1;
   }
   const auto *file_control = find_widget(root, "document.txt", file_role);
@@ -1380,6 +1385,7 @@ int main(int argc, char **argv) {
   }};
   bool responsive_controls_passed = compact_controls_found;
   for (const Viewport &viewport : viewports) {
+    controller.update_viewport(viewport.width, viewport.height);
     bounds.width = viewport.width;
     bounds.height = viewport.height;
     const bool laid_out =
