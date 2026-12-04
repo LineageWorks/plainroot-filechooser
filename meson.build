@@ -20,7 +20,7 @@ network_storage_dep = dependency(
   'plainroot-storage-network-client',
   version: '>= 0.1.0',
 )
-preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.2.0')
+preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.3.0')
 glib_dep = dependency('glib-2.0', version: '>= 2.66')
 threads_dep = dependency('threads')
 systemd_dep = dependency('libsystemd')

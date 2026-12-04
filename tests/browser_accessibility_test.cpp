@@ -1046,6 +1046,21 @@ int run_pointer_activation_test(bool multiple) {
   if (!require(wait_for([&] { return find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr; }),
                "selection loads folder metadata")) return 1;
   if (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) && layout(), "dismiss folder actions")) return 1;
+  const auto incoming = temporary_config.browse_directory() / "download.part";
+  const auto renamed = temporary_config.browse_directory() / "download.txt";
+  const auto file_role = multiple ? PLAINROOT_UI_WIDGET_CHECKBOX : PLAINROOT_UI_WIDGET_BUTTON;
+  std::ofstream(incoming) << "download";
+  if (!require(wait_for([&] { return find_widget(root, "download.part", file_role) != nullptr; }),
+               "external creation appears without Refresh")) return 1;
+  if (!require(find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr ||
+               wait_for([&] { return find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr; }),
+               "external creation preserves folder selection and preview")) return 1;
+  std::filesystem::rename(incoming, renamed);
+  if (!require(wait_for([&] { return find_widget(root, "download.txt", file_role) &&
+      !find_widget(root, "download.part", file_role); }), "external rename updates the listing")) return 1;
+  std::filesystem::remove(renamed);
+  if (!require(wait_for([&] { return !find_widget(root, "download.txt", file_role); }),
+               "external deletion removes the row")) return 1;
   folder_control = find_widget(root, "Folder/", PLAINROOT_UI_WIDGET_BUTTON);
   if (!require(dispatch_pointer_click(context.get(), folder_control) &&
                    dispatch_pointer_click(context.get(), folder_control) &&

@@ -20,6 +20,7 @@
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/toolkit/file_preview.h>
+#include <plainroot/toolkit/directory_watch.h>
 #include <plainroot/toolkit/file_actions.h>
 #include <plainroot/ui/style.h>
 
@@ -142,6 +143,7 @@ public:
   }
 
   void shutdown() {
+    stop_directory_watch();
     if (storage_bridge_ != nullptr)
       storage_bridge_->stop();
     loader_.stop();
@@ -988,6 +990,8 @@ public:
       (void)plainroot_ui_widget_set_visible_v1(new_folder_form_, 0U);
     current_path_ = std::move(path);
     recent_mode_ = false;
+    stop_directory_watch();
+    start_directory_watch();
     sync_place_selection();
     sort_order_ = detail::DirectorySortOrder::name_ascending;
     if (recent_sort_option_ != nullptr)
@@ -1010,7 +1014,30 @@ public:
   }
 
 private:
-  void request_directory_load(bool preserve_selection) {
+  void start_directory_watch() {
+    watch_ = plainroot_toolkit_directory_watch_create_v1(current_path_.c_str(),
+        [](void *data, int unavailable) {
+          auto &self = *static_cast<Impl *>(data);
+          if (unavailable) self.stop_directory_watch();
+          self.refresh_listing();
+        }, this);
+  }
+
+  void stop_directory_watch() {
+    plainroot_toolkit_directory_watch_destroy_v1(watch_);
+    watch_ = nullptr;
+    refresh_again_ = false;
+  }
+
+  void refresh_listing() {
+    if (recent_mode_) return;
+    if (directory_loading_) { refresh_again_ = true; return; }
+    request_directory_load(true, true);
+  }
+
+  void request_directory_load(bool preserve_selection, bool background = false) {
+    background_listing_ = background;
+    refresh_again_ = false;
     if (!preserve_selection) {
       (void)plainroot_ui_scroll_area_set_offset_v1(page_scroll_, 0.0F, 0.0F);
       selected_path_.clear();
@@ -1019,12 +1046,14 @@ private:
       selected_paths_.clear();
       clear_preview();
     }
-    ++generation_;
-    entries_.clear();
+    if (!background) {
+      ++generation_;
+      entries_.clear();
+      entries_mime_classified_ = false;
+      mime_database_available_ = false;
+      entries_metadata_collected_ = false;
+    }
     directory_loading_ = true;
-    entries_mime_classified_ = false;
-    mime_database_available_ = false;
-    entries_metadata_collected_ = false;
     const bool classify_mime = selected_filter_has_mime() ||
                                is_type_sort(sort_order_) || details_visible_;
     if (!preserve_selection) {
@@ -1047,13 +1076,15 @@ private:
       const std::string xbel = std::string(data_directory == nullptr ? "" : data_directory) + "/recently-used.xbel";
       loader_.request_recent(xbel, generation_, classify_mime);
     } else {
-      set_status(tr("Loading folder…"));
+      if (!background) set_status(tr("Loading folder…"));
       loader_.request(current_path_, generation_, classify_mime,
                       details_visible_ ||
                           needs_directory_metadata(sort_order_));
     }
-    schedule_render();
-    request_redraw();
+    if (!background) {
+      schedule_render();
+      request_redraw();
+    }
   }
 
   void inspect_symlink(const std::string &path) {
@@ -1296,6 +1327,7 @@ private:
 
   static void recent_activated(void *user_data, plainroot_ui_widget *) {
     auto &self = *static_cast<Impl *>(user_data);
+    self.stop_directory_watch();
     self.recent_mode_ = true;
     self.sync_place_selection();
     self.sort_order_ = detail::DirectorySortOrder::recent_first;
@@ -1472,7 +1504,7 @@ private:
       self.open_entry(selected, kind);
     } else if (event == PLAINROOT_TOOLKIT_FILE_ACTION_CHANGED && path != nullptr &&
                self.current_path_ == path) {
-      self.request_directory_load(false);
+      self.refresh_listing();
     } else if (event == PLAINROOT_TOOLKIT_FILE_ACTION_ERROR && message != nullptr) {
       self.set_status(message);
       self.request_redraw();
@@ -2390,6 +2422,10 @@ private:
       return;
     directory_loading_ = false;
     if (result.result == PLAINROOT_CORE_FS_OK) {
+      if (!watch_ && !recent_mode_) {
+        start_directory_watch();
+        if (watch_) refresh_again_ = true;
+      }
       entries_ = std::move(result.entries);
       entries_mime_classified_ = result.mime_classified;
       mime_database_available_ = result.mime_database_available;
@@ -2432,6 +2468,30 @@ private:
       }
       set_status(status_error_);
     }
+    if (background_listing_) {
+      std::unordered_map<std::string, plainroot_core_fs_entry_kind_v1> present;
+      for (const auto &entry : entries_)
+        present.emplace(join_path(current_path_, entry.name), entry.kind);
+      std::erase_if(selected_paths_, [&](const auto &path) { return !present.contains(path); });
+      if (!selected_path_.empty() && !present.contains(selected_path_)) {
+        if (!save_file_ && filename_field_) {
+          initial_filename_.clear();
+          set_label(filename_field_, "");
+        }
+        selected_path_ = selected_paths_.empty() ? "" : selected_paths_.back();
+        set_label(selected_label_, selected_path_.empty() ? tr("No file selected") : display_path(selected_path_));
+      }
+      if (!selected_path_.empty()) {
+        selected_kind_ = present.at(selected_path_);
+        request_preview(selected_path_, selected_kind_ != PLAINROOT_CORE_FS_ENTRY_DIRECTORY);
+      } else {
+        selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
+        clear_preview();
+      }
+      if (allow_multiple_) update_selection_summary();
+      background_listing_ = false;
+    }
+    if (refresh_again_) refresh_listing();
     schedule_render();
     request_redraw();
   }
@@ -3275,6 +3335,9 @@ private:
   bool overwrite_confirmed_ = false;
   bool new_folder_created_ = false;
   bool folder_creation_pending_ = false;
+  plainroot_toolkit_directory_watch *watch_ = nullptr;
+  bool refresh_again_ = false;
+  bool background_listing_ = false;
   bool directory_loading_ = false;
   bool location_request_pending_ = false;
   bool setting_symlink_selection_ = false;
