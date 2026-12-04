@@ -1197,12 +1197,14 @@ int main(int argc, char **argv) {
                       fits_width(sort, viewport.width) &&
                       fits_width(hidden, viewport.width) &&
                       fits_width(details, viewport.width);
+    const bool sort_has_room = viewport.width < 1366.0F ||
+                               widget_bounds(sort).width >= 240.0F;
     const bool arrangement =
         (shares_row(search, sort) == viewport.controls_horizontal) &&
         (shares_row(hidden, details) == viewport.controls_horizontal) &&
         (viewport.controls_horizontal ||
          (is_below(sort, search) && is_below(details, hidden)));
-    if (!laid_out || !fits || !arrangement) {
+    if (!laid_out || !fits || !arrangement || !sort_has_room) {
       std::cerr << "Responsive browser controls failed at " << viewport.name
                 << " (" << viewport.width << 'x' << viewport.height << ")\n";
       responsive_controls_passed = false;

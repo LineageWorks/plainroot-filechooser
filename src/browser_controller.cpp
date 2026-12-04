@@ -384,7 +384,7 @@ public:
     const std::string search_hint = tr("Search files");
     search_field_ = plainroot_ui_search_field_create_v1(
         context_, empty.data(), 0, search_hint.c_str(),
-        static_cast<uint32_t>(search_hint.size()), 512, 1.0F,
+        static_cast<uint32_t>(search_hint.size()), 512, 2.0F,
         &Impl::search_changed, this);
     set_accessible_name(search_field_, search_hint);
     const std::string hidden_label = tr("Show hidden files");
@@ -408,7 +408,7 @@ public:
     const std::string sort_hint = tr("Sort files");
     sort_dropdown_ = plainroot_ui_dropdown_create_v1(
         context_, sort_hint.c_str(), static_cast<uint32_t>(sort_hint.size()),
-        0.0F, &Impl::sort_changed, this);
+        1.0F, &Impl::sort_changed, this);
     set_accessible_name(sort_dropdown_, sort_hint);
     if (show_filename_entry) {
       const std::string hint = tr("File name");
