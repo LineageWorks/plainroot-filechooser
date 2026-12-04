@@ -794,10 +794,10 @@ public:
          !add(toggle_filter_controls, filter_dropdown_)) ||
         (choices_panel != nullptr && !add(page, choices_panel)) ||
         !add(page, storage_view_widget_) ||
-        !add(page, compact_preview_slot_) ||
-        !add(compact_preview_slot_, preview_panel_) ||
         !add(page, browser_body_) || !add(browser_body_, entries_list_) ||
         !add(browser_body_, expanded_preview_slot_) ||
+        !add(page, compact_preview_slot_) ||
+        !add(compact_preview_slot_, preview_panel_) ||
         !add(preview_panel_, preview_heading_) ||
         !add(preview_panel_, preview_widget_) ||
         !add(preview_panel_, preview_info_) ||

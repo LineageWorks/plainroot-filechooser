@@ -683,7 +683,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
     const bool fits_horizontally =
         laid_out && fits_width(preview_title, viewport.width) &&
         fits_width(preview_status, viewport.width);
-    // Compact layouts place the preview above the file list in the browser
+    // Compact layouts place the preview below the file list in the browser
     // scroll area, so vertical overflow there is intentional. At expanded
     // tablet-landscape and laptop widths the side-by-side preview should stay
     // within the visible window.
@@ -1013,11 +1013,13 @@ int run_pointer_activation_test(bool multiple) {
   controller.set_allow_multiple(multiple);
   if (!require(controller.ready() && controller.create_ui(), "activation chooser creation")) return 1;
   controller.navigate(temporary_config.browse_directory().string());
-  controller.update_viewport(1000, 720);
+  const float width = multiple ? 1000.0F : 390.0F;
+  const float height = multiple ? 720.0F : 844.0F;
+  controller.update_viewport(width, height);
   plainroot_ui_rect_v1 bounds{};
   bounds.struct_size = sizeof(bounds);
-  bounds.width = 1000;
-  bounds.height = 720;
+  bounds.width = width;
+  bounds.height = height;
   const auto layout = [&] { return plainroot_ui_context_layout_v1(context.get(), &bounds) == PLAINROOT_UI_RESULT_OK; };
   const plainroot_ui_widget *root = nullptr;
   if (!require(layout() && plainroot_ui_context_get_accessibility_root_v1(context.get(), &root) == PLAINROOT_UI_RESULT_OK,
