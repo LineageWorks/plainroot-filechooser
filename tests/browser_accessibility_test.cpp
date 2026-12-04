@@ -4,6 +4,9 @@
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/ui/widgets.h>
 
+#include <glib.h>
+
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -354,7 +357,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
   };
   const std::string preview_heading = localized("Preview");
   const std::string unavailable_preview =
-      localized("No image preview available.");
+      localized("Empty file");
 
   const std::filesystem::path text_file =
       temporary_config.browse_directory() / "notes.txt";
@@ -372,7 +375,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
       return 1;
     text_output << "Plainroot RTL browser fixture\n";
     hidden_text_output << "Hidden Plainroot RTL browser fixture\n";
-    image_output << "not a decodable image; only the filename filter is tested\n";
+    // An empty image exercises the shared preview fallback.
   }
   for (int index = 0; index < 24; ++index) {
     const auto path = temporary_config.browse_directory() /
@@ -450,7 +453,8 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
         return false;
       const auto remaining = std::chrono::duration_cast<
           std::chrono::milliseconds>(deadline - now);
-      (void)task_queue.dispatch_one(remaining);
+      (void)task_queue.dispatch_one(std::min(remaining, std::chrono::milliseconds(10)));
+      while (g_main_context_iteration(nullptr, FALSE)) {}
       if (!layout_at(width, height))
         return false;
     }
@@ -638,6 +642,18 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
                "RTL image filter rerenders matching file rows"))
     return 1;
 
+  const auto *grid_switch = find_widget(root, localized("Grid"),
+                                        PLAINROOT_UI_WIDGET_CHIP);
+  if (!require(grid_switch != nullptr, "RTL grid control is accessible")) return 1;
+  if (!require(plainroot_ui_widget_accessibility_perform_action_v1(
+                   const_cast<plainroot_ui_widget *>(grid_switch),
+                   PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT) == PLAINROOT_UI_RESULT_OK,
+               "RTL grid control activates")) return 1;
+  if (!require(layout_at(390.0F, 844.0F), "RTL grid layout")) return 1;
+  if (!require(find_widget(root, "picture.png", PLAINROOT_UI_WIDGET_BUTTON) != nullptr &&
+                   find_widget(root, "notes.txt", PLAINROOT_UI_WIDGET_BUTTON) == nullptr,
+               "RTL grid keeps the active filter and accessible file controls")) return 1;
+
   const auto *image_row =
       find_widget(root, "picture.png", PLAINROOT_UI_WIDGET_BUTTON);
   const bool image_selected =
@@ -687,6 +703,22 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
   if (!require(layout_at(390.0F, 844.0F),
                "RTL phone layout after preview viewport checks"))
     return 1;
+
+  const auto *list_control = find_widget(root, localized("List"), PLAINROOT_UI_WIDGET_CHIP);
+  if (!require(list_control != nullptr &&
+                   plainroot_ui_widget_accessibility_perform_action_v1(
+                       const_cast<plainroot_ui_widget *>(list_control),
+                       PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT) == PLAINROOT_UI_RESULT_OK &&
+                   layout_at(390.0F, 844.0F),
+               "RTL list view restores after grid")) return 1;
+  const auto *selected_file = find_widget(root, "picture.png", PLAINROOT_UI_WIDGET_BUTTON);
+  plainroot_ui_accessibility_info_v1 selected_info{};
+  selected_info.struct_size = sizeof(selected_info);
+  if (!require(selected_file != nullptr &&
+                   plainroot_ui_widget_accessibility_v1(selected_file, &selected_info) == PLAINROOT_UI_RESULT_OK &&
+                   (selected_info.state & PLAINROOT_UI_WIDGET_STATE_SELECTED) != 0U &&
+                   find_widget(root, unavailable_preview, PLAINROOT_UI_WIDGET_LABEL) != nullptr,
+               "switching to list preserves the selected file and preview")) return 1;
 
   const auto *phone_places =
       find_widget(root, places_label, PLAINROOT_UI_WIDGET_DROPDOWN);

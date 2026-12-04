@@ -19,6 +19,7 @@
 #include "trace.hpp"
 
 #include <plainroot/i18n/i18n.h>
+#include <plainroot/toolkit/file_preview.h>
 #include <plainroot/ui/style.h>
 
 #include <glib.h>
@@ -55,8 +56,6 @@ constexpr float kLocationActionsInlineWidth = 1280.0F;
 constexpr float kExpandedControlsWidth = 800.0F;
 constexpr float kPlacesSidebarWidth = 192.0F;
 constexpr float kPlacesSidebarBreakpoint = 960.0F;
-constexpr float kPreviewWidth = 256.0F;
-constexpr float kPreviewHeight = 192.0F;
 constexpr std::array<const char *, 9> kSortOptionMessages{
     "Name (ascending)",       "Name (descending)",
     "Size (smallest first)",  "Size (largest first)",
@@ -145,12 +144,26 @@ public:
     if (storage_bridge_ != nullptr)
       storage_bridge_->stop();
     loader_.stop();
+    auto *unused_entries = grid_view_ ? entries_list_ : entries_grid_;
+    if (unused_entries != nullptr) {
+      (void)plainroot_ui_widget_destroy_subtree_v1(unused_entries);
+      if (grid_view_)
+        entries_list_ = nullptr;
+      else
+        entries_grid_ = nullptr;
+    }
+    if (preview_ != nullptr) {
+      plainroot_toolkit_file_preview_destroy_v1(preview_);
+      preview_ = nullptr;
+    }
   }
 
   struct EntryAction {
     Impl *controller = nullptr;
     std::string path;
     plainroot_core_fs_entry_kind_v1 kind = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
+    plainroot_ui_widget *selection_control = nullptr;
+    plainroot_ui_widget *tile = nullptr;
   };
 
   struct BreadcrumbAction {
@@ -439,6 +452,19 @@ public:
         context_, PLAINROOT_UI_AXIS_VERTICAL, PLAINROOT_UI_AXIS_HORIZONTAL,
         kExpandedControlsWidth, kContentSpacing, 1.0F);
     entries_list_ = plainroot_ui_list_create_v1(context_, 1.0F);
+    entries_grid_ = plainroot_ui_adaptive_grid_create_v1(
+        context_, 160.0F, 8, 8.0F, 8.0F, 1.0F);
+    const std::string list_label = tr("List");
+    const std::string grid_label = tr("Grid");
+    list_button_ = plainroot_ui_chip_create_v1(
+        context_, PLAINROOT_UI_CHIP_FILTER, list_label.c_str(),
+        static_cast<uint32_t>(list_label.size()), 1U, 0.0F,
+        &Impl::list_activated, this);
+    grid_button_ = plainroot_ui_chip_create_v1(
+        context_, PLAINROOT_UI_CHIP_FILTER, grid_label.c_str(),
+        static_cast<uint32_t>(grid_label.size()), 0U, 0.0F,
+        &Impl::grid_activated, this);
+    auto *view_controls = plainroot_ui_wrap_create_v1(context_, 4.0F, 0.0F, 0.0F);
     compact_preview_slot_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
     expanded_preview_slot_ = plainroot_ui_box_create_v1(
@@ -453,16 +479,17 @@ public:
     if (preview_heading_ != nullptr)
       (void)plainroot_ui_label_set_typography_v1(
           preview_heading_, PLAINROOT_UI_LABEL_TITLE_MEDIUM);
-    const std::string preview_accessible_name = tr("Selected image preview");
-    preview_image_ = plainroot_ui_image_create_v1(
-        context_, 0, 1, 1, kPreviewWidth, kPreviewHeight,
-        PLAINROOT_UI_IMAGE_FIT_CONTAIN, preview_accessible_name.c_str(),
-        static_cast<uint32_t>(preview_accessible_name.size()), 0.0F);
-    preview_status_label_ = make_label("Select an image to preview.", 0.0F);
+    const std::string preview_accessible_name = tr("Selected file preview");
+    const std::string preview_loading = tr("Loading preview…");
+    const std::string preview_unavailable = tr("Preview unavailable.");
+    preview_ = plainroot_toolkit_file_preview_create_v1(
+        context_, preview_accessible_name.c_str(), preview_loading.c_str(),
+        preview_unavailable.c_str(), tr("Preview truncated").c_str(),
+        tr("Empty file").c_str());
+    preview_widget_ = preview_ == nullptr ? nullptr :
+        plainroot_toolkit_file_preview_widget_v1(preview_);
     if (preview_panel_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 0U);
-    if (preview_image_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_image_, 0U);
     status_label_ = make_label("Loading folder…", 0.0F);
     auto *footer = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 0.0F);
@@ -546,9 +573,11 @@ public:
         search_sort_controls == nullptr || toggle_filter_controls == nullptr ||
         browser_body_ == nullptr || compact_preview_slot_ == nullptr ||
         expanded_preview_slot_ == nullptr ||
-        entries_list_ == nullptr || preview_panel_ == nullptr ||
-        preview_heading_ == nullptr || preview_image_ == nullptr ||
-        preview_status_label_ == nullptr || status_label_ == nullptr ||
+        entries_list_ == nullptr || entries_grid_ == nullptr ||
+        list_button_ == nullptr || grid_button_ == nullptr ||
+        view_controls == nullptr || preview_panel_ == nullptr ||
+        preview_heading_ == nullptr || preview_widget_ == nullptr ||
+        status_label_ == nullptr ||
         footer == nullptr || footer_row == nullptr || footer_actions == nullptr ||
         selected_label_ == nullptr || select == nullptr ||
         cancel_button == nullptr ||
@@ -696,6 +725,8 @@ public:
         (save_files_panel != nullptr && !add(page, save_files_panel)) ||
         !add(location_row, location_actions) ||
         !add(location_actions, location_navigation_actions) ||
+        !add(location_actions, view_controls) ||
+        !add(view_controls, list_button_) || !add(view_controls, grid_button_) ||
         !add(location_navigation_actions, up) ||
         !add(location_actions, location_places_actions) ||
         !add(location_places_actions, places_dropdown_) ||
@@ -735,8 +766,7 @@ public:
         !add(page, browser_body_) || !add(browser_body_, entries_list_) ||
         !add(browser_body_, expanded_preview_slot_) ||
         !add(preview_panel_, preview_heading_) ||
-        !add(preview_panel_, preview_image_) ||
-        !add(preview_panel_, preview_status_label_) ||
+        !add(preview_panel_, preview_widget_) ||
         !add(footer_padding, footer) || !add(footer, status_label_) ||
         (show_filename_entry && !add(footer, filename_row)) ||
         !add(footer, footer_row) || !add(footer_row, selected_label_) ||
@@ -774,6 +804,8 @@ public:
 
   void set_window(plainroot_toolkit_window *window) {
     window_ = window;
+    if (preview_ != nullptr)
+      plainroot_toolkit_file_preview_set_window_v1(preview_, window_);
     if (window_ != nullptr) {
       if (plainroot_toolkit_window_set_resize_callback_v1(
               window_, &Impl::window_resized, this) !=
@@ -1687,6 +1719,7 @@ private:
     self.initial_filename_.assign(value == nullptr ? "" : value, length);
     if (!self.save_file_ && self.uses_filename_field()) {
       self.selected_path_.clear();
+      self.update_tile_selection();
       self.clear_preview();
       if (self.initial_filename_.empty()) {
         set_label(self.selected_label_, tr("No file selected"));
@@ -1742,11 +1775,29 @@ private:
                 action.controller->initial_filename_);
     }
     action.controller->selected_path_ = action.path;
+    action.controller->update_tile_selection();
     set_label(action.controller->selected_label_, display_path(action.path));
     action.controller->set_status(
         tr("File selected. Choose Open to return it."));
     action.controller->request_preview(action.path);
     action.controller->request_redraw();
+  }
+
+  void update_tile_selection() {
+    for (const auto &entry : actions_)
+      if (entry->tile != nullptr)
+        (void)plainroot_ui_selection_tile_set_selected_v1(
+            entry->tile, entry->path == selected_path_);
+  }
+
+  static void grid_icon_activated(void *user_data, plainroot_ui_widget *widget) {
+    auto &action = *static_cast<EntryAction *>(user_data);
+    if (action.selection_control != nullptr) {
+      (void)plainroot_ui_widget_accessibility_perform_action_v1(
+          action.selection_control, PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT);
+    } else {
+      entry_activated(user_data, widget);
+    }
   }
 
   static void breadcrumb_activated(void *user_data, plainroot_ui_widget *) {
@@ -2166,29 +2217,6 @@ private:
       apply_location_result(std::move(result));
       return;
     }
-    if (result.operation == detail::DirectoryResult::Operation::ImagePreview) {
-      if (result.request_id != preview_request_id_ ||
-          result.path != preview_path_)
-        return;
-      if (!result.image_preview_available) {
-        pending_preview_pixels_.clear();
-        preview_image_width_ = 0;
-        preview_image_height_ = 0;
-        if (preview_image_ != nullptr)
-          (void)plainroot_ui_widget_set_visible_v1(preview_image_, 0U);
-        set_label(preview_status_label_, tr("No image preview available."));
-        request_redraw();
-        return;
-      }
-      preview_image_width_ = result.image_preview.width;
-      preview_image_height_ = result.image_preview.height;
-      pending_preview_pixels_ = std::move(result.image_preview.rgba);
-      if (renderer_ready_)
-        upload_preview_image();
-      else
-        set_label(preview_status_label_, tr("Loading preview…"));
-      return;
-    }
     if (result.operation ==
         detail::DirectoryResult::Operation::CreateDirectory) {
       apply_create_folder_result(std::move(result));
@@ -2591,7 +2619,8 @@ private:
 
   void render_entries() {
     for (plainroot_ui_widget *row : rows_) {
-      (void)plainroot_ui_widget_remove_child_v1(entries_list_, row);
+      (void)plainroot_ui_widget_remove_child_v1(
+          grid_view_ ? entries_grid_ : entries_list_, row);
       (void)plainroot_ui_widget_destroy_subtree_v1(row);
     }
     rows_.clear();
@@ -2642,7 +2671,9 @@ private:
       action->path = entry->path.empty() ? join_path(current_path_, entry->name)
                                          : entry->path;
       action->kind = entry->kind;
-      auto *row = plainroot_ui_list_item_create_v1(context_, 0.0F);
+      auto *row = grid_view_
+                      ? plainroot_ui_box_create_v1(context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F)
+                      : plainroot_ui_list_item_create_v1(context_, 0.0F);
       const bool has_recent_path = !entry->path.empty();
       plainroot_ui_widget *control = nullptr;
       plainroot_ui_widget *entry_content = nullptr;
@@ -2677,14 +2708,23 @@ private:
             entry_content = selection_row;
           }
         }
+      } else if (!allow_multiple_ && !select_directory_) {
+        const uint32_t icon_id = entry->kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY
+                                     ? PLAINROOT_UI_ICON_FOLDER
+                                     : PLAINROOT_UI_ICON_INSERT_DRIVE_FILE;
+        control = plainroot_ui_selection_tile_create_v1(
+            context_, icon_id, label.c_str(), static_cast<uint32_t>(label.size()),
+            grid_view_, action->path == selected_path_, 1.0F,
+            &Impl::entry_activated, action.get());
+        action->tile = control;
+        entry_content = control;
       } else {
         control = plainroot_ui_button_create_v1(
             context_, label.c_str(), static_cast<uint32_t>(label.size()), 1.0F,
             &Impl::entry_activated, action.get());
         if (control != nullptr &&
             plainroot_ui_button_set_style_v1(
-                control, PLAINROOT_UI_BUTTON_STYLE_TEXT) !=
-                PLAINROOT_UI_RESULT_OK)
+                control, PLAINROOT_UI_BUTTON_STYLE_TEXT) != PLAINROOT_UI_RESULT_OK)
           control = nullptr;
         if (control != nullptr &&
             plainroot_ui_button_set_text_alignment_v1(
@@ -2692,14 +2732,26 @@ private:
           control = nullptr;
         entry_content = control;
       }
-      auto *name_row = plainroot_ui_box_create_v1(
-          context_, PLAINROOT_UI_AXIS_HORIZONTAL, kContentSpacing, 1.0F);
-      auto *icon = plainroot_ui_icon_create_v2(
-          context_, entry->kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY
-                        ? PLAINROOT_UI_ICON_FOLDER : PLAINROOT_UI_ICON_INSERT_DRIVE_FILE,
-          20.0F, PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, nullptr, 0, 1U, 0.0F);
-      entry_content = add(name_row, icon) && add(name_row, entry_content)
-                          ? name_row : nullptr;
+      if (selectable) action->selection_control = control;
+      if (action->tile == nullptr) {
+        auto *name_row = plainroot_ui_box_create_v1(
+            context_, grid_view_ ? PLAINROOT_UI_AXIS_VERTICAL
+                                 : PLAINROOT_UI_AXIS_HORIZONTAL,
+            kContentSpacing, 1.0F);
+        const uint32_t icon_id = entry->kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY
+                                     ? PLAINROOT_UI_ICON_FOLDER
+                                     : PLAINROOT_UI_ICON_INSERT_DRIVE_FILE;
+        auto *icon = grid_view_
+            ? plainroot_ui_icon_button_create_v1(
+                  context_, icon_id, label.c_str(),
+                  static_cast<uint32_t>(label.size()), 0.0F,
+                  &Impl::grid_icon_activated, action.get())
+            : plainroot_ui_icon_create_v2(
+                  context_, icon_id, 20.0F, PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3,
+                  nullptr, 0, 1U, 0.0F);
+        entry_content = add(name_row, icon) && add(name_row, entry_content)
+                            ? name_row : nullptr;
+      }
       const bool has_metadata = !metadata_displays.empty();
       const bool needs_entry_column = has_recent_path || has_metadata;
       auto *row_layout = needs_entry_column
@@ -2770,7 +2822,7 @@ private:
       } else if (row_ready) {
         row_ready = add(row, entry_content);
       }
-      if (!row_ready || !add(entries_list_, row))
+      if (!row_ready || !add(grid_view_ ? entries_grid_ : entries_list_, row))
         continue;
       rows_.push_back(row);
       actions_.push_back(std::move(action));
@@ -2881,8 +2933,8 @@ private:
 
   static void window_ready(void *user_data, plainroot_toolkit_window *) {
     auto &self = *static_cast<Impl *>(user_data);
-    self.renderer_ready_ = true;
-    self.upload_preview_image();
+    if (self.preview_ != nullptr)
+      plainroot_toolkit_file_preview_set_window_v1(self.preview_, self.window_);
   }
 
   static void window_resized(
@@ -2959,73 +3011,51 @@ private:
   }
 
   void request_preview(const std::string &path) {
-    ++preview_request_id_;
     preview_path_ = path;
-    pending_preview_pixels_.clear();
-    preview_image_width_ = 0;
-    preview_image_height_ = 0;
-    if (preview_slot() != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 1U);
-    if (preview_panel_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 1U);
-    if (preview_image_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_image_, 0U);
-    set_label(preview_status_label_, tr("Loading preview…"));
-    loader_.request_image_preview(path, generation_, preview_request_id_);
+    if (preview_ != nullptr)
+      plainroot_toolkit_file_preview_select_v1(preview_, path.c_str());
+    (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 1U);
+    (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 1U);
     request_redraw();
   }
 
   void clear_preview() {
-    ++preview_request_id_;
     preview_path_.clear();
-    pending_preview_pixels_.clear();
-    preview_image_width_ = 0;
-    preview_image_height_ = 0;
+    if (preview_ != nullptr)
+      plainroot_toolkit_file_preview_select_v1(preview_, nullptr);
     if (preview_slot() != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 0U);
     if (preview_panel_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 0U);
-    if (preview_image_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_image_, 0U);
   }
 
-  void upload_preview_image() {
-    if (!renderer_ready_ || window_ == nullptr ||
-        pending_preview_pixels_.empty() || preview_image_width_ == 0 ||
-        preview_image_height_ == 0)
-      return;
-    plainroot_toolkit_image_data_v1 image{};
-    image.struct_size = sizeof(image);
-    image.width = preview_image_width_;
-    image.height = preview_image_height_;
-    image.row_stride = static_cast<size_t>(preview_image_width_) * 4U;
-    image.rgba = pending_preview_pixels_.data();
-    image.byte_count = pending_preview_pixels_.size();
-    std::array<char, 512> error{};
-    const auto result = preview_image_id_ == 0
-                            ? plainroot_toolkit_window_create_image_v1(
-                                  window_, &image, &preview_image_id_,
-                                  error.data(), error.size())
-                            : plainroot_toolkit_window_update_image_v1(
-                                  window_, preview_image_id_, &image,
-                                  error.data(), error.size());
-    if (result != PLAINROOT_TOOLKIT_RESULT_OK) {
-      (void)plainroot_ui_widget_set_visible_v1(preview_image_, 0U);
-      set_label(preview_status_label_, tr("Preview unavailable."));
-      request_redraw();
-      return;
+  static void list_activated(void *user_data, plainroot_ui_widget *) {
+    static_cast<Impl *>(user_data)->set_grid(false);
+  }
+
+  static void grid_activated(void *user_data, plainroot_ui_widget *) {
+    static_cast<Impl *>(user_data)->set_grid(true);
+  }
+
+  void set_grid(bool enabled) {
+    auto &self = *this;
+    (void)plainroot_ui_chip_set_selected_v1(list_button_, !enabled);
+    (void)plainroot_ui_chip_set_selected_v1(grid_button_, enabled);
+    if (grid_view_ == enabled) return;
+    auto *old_container = self.grid_view_ ? self.entries_grid_ : self.entries_list_;
+    auto *new_container = enabled ? self.entries_grid_ : self.entries_list_;
+    for (auto *row : self.rows_) {
+      (void)plainroot_ui_widget_remove_child_v1(old_container, row);
+      (void)plainroot_ui_widget_destroy_subtree_v1(row);
     }
-    (void)plainroot_ui_image_set_resource_v1(
-        preview_image_, preview_image_id_, preview_image_width_,
-        preview_image_height_);
-    (void)plainroot_ui_widget_set_visible_v1(preview_image_, 1U);
-    const std::string description = display_path(preview_path_) + " (" +
-                                    std::to_string(preview_image_width_) +
-                                    " × " +
-                                    std::to_string(preview_image_height_) +
-                                    ")";
-    set_label(preview_status_label_, description);
-    request_redraw();
+    self.rows_.clear();
+    if (plainroot_ui_widget_remove_child_v1(self.browser_body_, old_container) != PLAINROOT_UI_RESULT_OK) return;
+    if (!self.add(self.browser_body_, new_container)) { (void)self.add(self.browser_body_, old_container); return; }
+    // Reattach the preview slot after the entries to preserve reading order.
+    (void)plainroot_ui_widget_remove_child_v1(self.browser_body_, self.expanded_preview_slot_);
+    (void)self.add(self.browser_body_, self.expanded_preview_slot_);
+    self.grid_view_ = enabled;
+    self.render_entries();
   }
 
   void set_storage_status(const std::string &text) {
@@ -3145,25 +3175,23 @@ private:
   plainroot_ui_widget *page_scroll_ = nullptr;
   plainroot_ui_widget *browser_body_ = nullptr;
   plainroot_ui_widget *entries_list_ = nullptr;
+  plainroot_ui_widget *entries_grid_ = nullptr;
+  plainroot_ui_widget *list_button_ = nullptr;
+  plainroot_ui_widget *grid_button_ = nullptr;
+  bool grid_view_ = false;
+  plainroot_toolkit_file_preview *preview_ = nullptr;
+  plainroot_ui_widget *preview_widget_ = nullptr;
   plainroot_ui_widget *compact_preview_slot_ = nullptr;
   plainroot_ui_widget *expanded_preview_slot_ = nullptr;
   plainroot_ui_widget *preview_panel_ = nullptr;
   plainroot_ui_widget *preview_heading_ = nullptr;
-  plainroot_ui_widget *preview_image_ = nullptr;
-  plainroot_ui_widget *preview_status_label_ = nullptr;
   plainroot_ui_widget *status_label_ = nullptr;
   plainroot_ui_widget *selected_label_ = nullptr;
   plainroot_ui_widget *read_only_checkbox_ = nullptr;
-  uint64_t preview_request_id_ = 0;
-  plainroot_render_image_id preview_image_id_ = 0;
-  uint32_t preview_image_width_ = 0;
-  uint32_t preview_image_height_ = 0;
-  bool renderer_ready_ = false;
   bool storage_expanded_ = false;
   bool expanded_preview_ = false;
   plainroot_ui_widget *title_ = nullptr;
   std::string preview_path_;
-  std::vector<uint8_t> pending_preview_pixels_;
 };
 
 BrowserController::BrowserController(plainroot_toolkit_application *application,

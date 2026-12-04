@@ -573,3 +573,19 @@ msgstr "Speicherorte ausblenden"
 
 msgid "File system"
 msgstr "Dateisystem"
+
+
+msgid "Selected file preview"
+msgstr "Vorschau der ausgewählten Datei"
+
+msgid "Preview truncated"
+msgstr "Vorschau gekürzt"
+
+msgid "Empty file"
+msgstr "Leere Datei"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Grid"
+msgstr "Raster"

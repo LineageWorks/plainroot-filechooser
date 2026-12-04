@@ -12,7 +12,7 @@ project(
 )
 
 toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.21.0')
-ui_dep = dependency('plainroot-ui', version: '>= 0.27.0')
+ui_dep = dependency('plainroot-ui', version: '>= 0.40.0')
 core_dep = dependency('plainroot-core', version: '>= 0.8.0')
 i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
 storage_dep = dependency('plainroot-storage-client', version: '>= 0.1.0')
@@ -20,7 +20,7 @@ network_storage_dep = dependency(
   'plainroot-storage-network-client',
   version: '>= 0.1.0',
 )
-image_dep = dependency('plainroot-image', version: '>= 0.5.0')
+preview_dep = dependency('plainroot-toolkit-file-preview')
 glib_dep = dependency('glib-2.0', version: '>= 2.66')
 threads_dep = dependency('threads')
 systemd_dep = dependency('libsystemd')
@@ -32,7 +32,6 @@ browser_sources = [
   'src/directory_metadata_display.cpp',
   'src/directory_sort.cpp',
   'src/directory_loader.cpp',
-  'src/image_preview.cpp',
   'src/location_path.cpp',
   'src/mime_database.cpp',
   'src/recent_files.cpp',
@@ -53,7 +52,7 @@ filechooser_common = static_library(
     i18n_dep,
     storage_dep,
     network_storage_dep,
-    image_dep,
+    preview_dep,
     glib_dep,
     threads_dep,
   ],
@@ -67,7 +66,7 @@ common_dependencies = [
   i18n_dep,
   storage_dep,
   network_storage_dep,
-  image_dep,
+  preview_dep,
   glib_dep,
   threads_dep,
 ]
@@ -254,14 +253,6 @@ rtl_browser_he_test_env.set('PLAINROOT_I18N_LOCALE_DIR',
 test('FileChooser Hebrew responsive layout', browser_accessibility_test,
      args: ['--rtl-responsive-he'], env: rtl_browser_he_test_env)
 
-image_preview_test = executable(
-  'filechooser-image-preview-test',
-  ['tests/image_preview_test.cpp', 'src/image_preview.cpp'],
-  install: false,
-  build_by_default: get_option('build_tests'),
-)
-test('FileChooser image preview scaling', image_preview_test)
-
 mime_database_test = executable(
   'filechooser-mime-database-test',
   [
@@ -393,14 +384,12 @@ directory_loader_symlink_test = executable(
     'tests/directory_loader_symlink_test.cpp',
     'src/bookmarks.cpp',
     'src/directory_loader.cpp',
-    'src/image_preview.cpp',
     'src/mime_database.cpp',
     'src/recent_files.cpp',
   ],
   dependencies: [
     core_dep,
     toolkit_dep,
-    image_dep,
     glib_dep,
     threads_dep,
   ],

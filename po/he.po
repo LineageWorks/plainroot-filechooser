@@ -573,3 +573,19 @@ msgstr "הסתר מיקומי אחסון"
 
 msgid "File system"
 msgstr "מערכת הקבצים"
+
+
+msgid "Selected file preview"
+msgstr "תצוגה מקדימה של הקובץ שנבחר"
+
+msgid "Preview truncated"
+msgstr "התצוגה המקדימה קוצרה"
+
+msgid "Empty file"
+msgstr "קובץ ריק"
+
+msgid "List"
+msgstr "רשימה"
+
+msgid "Grid"
+msgstr "רשת"

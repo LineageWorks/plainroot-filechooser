@@ -574,3 +574,19 @@ msgstr "Скрыть места хранения"
 
 msgid "File system"
 msgstr "Файловая система"
+
+
+msgid "Selected file preview"
+msgstr "Предпросмотр выбранного файла"
+
+msgid "Preview truncated"
+msgstr "Предпросмотр сокращён"
+
+msgid "Empty file"
+msgstr "Пустой файл"
+
+msgid "List"
+msgstr "Список"
+
+msgid "Grid"
+msgstr "Сетка"

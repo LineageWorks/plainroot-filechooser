@@ -574,3 +574,19 @@ msgstr "إخفاء مواقع التخزين"
 
 msgid "File system"
 msgstr "نظام الملفات"
+
+
+msgid "Selected file preview"
+msgstr "معاينة الملف المحدد"
+
+msgid "Preview truncated"
+msgstr "تم اقتطاع المعاينة"
+
+msgid "Empty file"
+msgstr "ملف فارغ"
+
+msgid "List"
+msgstr "قائمة"
+
+msgid "Grid"
+msgstr "شبكة"
