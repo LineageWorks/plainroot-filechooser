@@ -11,8 +11,8 @@ project(
   ],
 )
 
-toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.28.0')
-ui_dep = dependency('plainroot-ui', version: '>= 0.43.0')
+toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.29.0')
+ui_dep = dependency('plainroot-ui', version: '>= 0.44.0')
 core_dep = dependency('plainroot-core', version: '>= 0.8.0')
 i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
 storage_dep = dependency('plainroot-storage-client', version: '>= 0.1.0')
@@ -20,7 +20,7 @@ network_storage_dep = dependency(
   'plainroot-storage-network-client',
   version: '>= 0.1.0',
 )
-preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.4.0')
+preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.5.0')
 glib_dep = dependency('glib-2.0', version: '>= 2.66')
 threads_dep = dependency('threads')
 systemd_dep = dependency('libsystemd')

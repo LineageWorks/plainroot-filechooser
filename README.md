@@ -82,6 +82,13 @@ view, and folders show their type instead of a misleading allocated size.
 Click an entry to select it. Double-click to open it, or right-click to
 select it and open its actions. The Menu key and Shift+F10 open actions
 for the focused entry.
+
+Arrow keys move through the list or grid. Enter opens the focused entry and
+Backspace returns to the previous folder. In a multiple-selection view,
+Shift-click or Shift+Arrow extends a range. Ctrl-click and Ctrl+Shift-click
+toggle individual entries, as does Space on the focused entry.
+The preview shows a randomly sampled frame for supported local videos.
+
 Selecting an image displays an aspect-preserving thumbnail in an adaptive
 preview pane. The preview uses `plainroot-image` decoders, including static SVG
 plus PNG-backed ICO and ICNS artwork. SVGs rasterize for the preview viewport;

@@ -191,11 +191,12 @@ bool stable_name_after_input(const plainroot_ui_widget *field,
          std::string(info.name_utf8, info.name_length) == name;
 }
 
-bool dispatch_key(plainroot_ui_context *context, uint32_t key) {
+bool dispatch_key(plainroot_ui_context *context, uint32_t key, uint32_t modifiers = 0) {
   plainroot_ui_event_v1 event{};
   event.struct_size = sizeof(event);
   event.type = PLAINROOT_UI_EVENT_KEY_DOWN;
   event.key = key;
+  event.modifiers = modifiers;
   if (plainroot_ui_context_handle_event_v1(context, &event) !=
       PLAINROOT_UI_RESULT_OK)
     return false;
@@ -205,7 +206,7 @@ bool dispatch_key(plainroot_ui_context *context, uint32_t key) {
 }
 
 bool dispatch_pointer_click(plainroot_ui_context *context,
-                            const plainroot_ui_widget *widget) {
+                            const plainroot_ui_widget *widget, uint32_t modifiers = 0) {
   const auto bounds = widget_bounds(widget);
   if (bounds.width <= 0.0F || bounds.height <= 0.0F)
     return false;
@@ -215,6 +216,7 @@ bool dispatch_pointer_click(plainroot_ui_context *context,
   event.x = bounds.x + bounds.width * 0.5F;
   event.y = bounds.y + bounds.height * 0.5F;
   event.type = PLAINROOT_UI_EVENT_POINTER_DOWN;
+  event.modifiers = modifiers;
   if (plainroot_ui_context_handle_event_v1(context, &event) !=
       PLAINROOT_UI_RESULT_OK)
     return false;
@@ -1079,13 +1081,47 @@ int run_pointer_activation_test(bool multiple) {
                    wait_for([&] { return find_widget(root, "document.txt", multiple ? PLAINROOT_UI_WIDGET_CHECKBOX : PLAINROOT_UI_WIDGET_BUTTON) != nullptr; }) &&
                    !selection.called,
                "double click enters folder without completing request")) return 1;
-  const auto *file_control = find_widget(root, "document.txt", multiple ? PLAINROOT_UI_WIDGET_CHECKBOX : PLAINROOT_UI_WIDGET_BUTTON);
+  if (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_BACKSPACE) &&
+                   wait_for([&] { return find_widget(root, "Folder/", PLAINROOT_UI_WIDGET_BUTTON) != nullptr; }),
+               "Backspace returns to the previous folder")) return 1;
+  folder_control = find_widget(root, "Folder/", PLAINROOT_UI_WIDGET_BUTTON);
+  if (!require(plainroot_ui_widget_accessibility_perform_action_v1(
+                   const_cast<plainroot_ui_widget *>(folder_control), PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS) ==
+                   PLAINROOT_UI_RESULT_OK &&
+                   dispatch_key(context.get(), PLAINROOT_UI_KEY_ENTER) &&
+                   wait_for([&] { return find_widget(root, "document.txt", file_role) != nullptr; }),
+               "Enter opens the focused folder")) return 1;
+  const auto checked = [&](const char *filename) {
+    plainroot_ui_accessibility_info_v1 info{};
+    info.struct_size = sizeof(info);
+    return plainroot_ui_widget_accessibility_v1(find_widget(root, filename, file_role), &info) ==
+        PLAINROOT_UI_RESULT_OK && (info.state & PLAINROOT_UI_WIDGET_STATE_CHECKED) != 0;
+  };
   if (multiple) {
+    std::ofstream(folder / "example.txt") << "Second fixture";
+    std::ofstream(folder / "final.txt") << "Third fixture";
+    if (!require(wait_for([&] { return find_widget(root, "final.txt", file_role) != nullptr; }) &&
+                    dispatch_pointer_click(context.get(), find_widget(root, "document.txt", file_role)) &&
+                    layout() &&
+                    dispatch_pointer_click(context.get(), find_widget(root, "final.txt", file_role),
+                                           PLAINROOT_UI_MODIFIER_SHIFT) &&
+                    checked("document.txt") && checked("example.txt") && checked("final.txt") &&
+                    layout() &&
+                    dispatch_pointer_click(context.get(), find_widget(root, "example.txt", file_role),
+                                           PLAINROOT_UI_MODIFIER_CONTROL | PLAINROOT_UI_MODIFIER_SHIFT) &&
+                    checked("document.txt") && !checked("example.txt") && checked("final.txt"),
+                 "pointer selects a range and can toggle an individual checkbox")) return 1;
+    if (!require(layout() && dispatch_key(context.get(), PLAINROOT_UI_KEY_SPACE) && checked("example.txt"),
+                 "Space toggles the focused file")) return 1;
+    std::filesystem::remove(folder / "example.txt");
+    std::filesystem::remove(folder / "final.txt");
+    if (!require(wait_for([&] { return !find_widget(root, "final.txt", file_role); }), "remove range fixtures"))
+      return 1;
     const auto *grid = find_widget(root, "Grid", PLAINROOT_UI_WIDGET_CHIP);
     if (!require(dispatch_pointer_click(context.get(), grid) && layout(), "show grid view"))
       return 1;
   }
-  file_control = find_widget(root, "document.txt", file_role);
+  const auto *file_control = find_widget(root, "document.txt", file_role);
   if (!require(file_control && right_click(file_control) && layout() && menu_open() &&
                    !selection.called,
                "right click opens actions on a previously unselected file")) return 1;
@@ -1095,9 +1131,12 @@ int run_pointer_activation_test(bool multiple) {
                    (selected.state & PLAINROOT_UI_WIDGET_STATE_CHECKED) != 0,
                "right click selects the file")) return 1;
   if (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) && layout(), "dismiss file actions")) return 1;
-  if (!require(dispatch_pointer_click(context.get(), file_control) &&
-                   dispatch_pointer_click(context.get(), file_control) &&
-                   selection.called && selection.accepted && selection.paths.size() == 1U &&
+  const bool opened = multiple
+      ? dispatch_pointer_click(context.get(), file_control) && dispatch_pointer_click(context.get(), file_control)
+      : plainroot_ui_widget_accessibility_perform_action_v1(
+            const_cast<plainroot_ui_widget *>(file_control), PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS) ==
+            PLAINROOT_UI_RESULT_OK && dispatch_key(context.get(), PLAINROOT_UI_KEY_ENTER);
+  if (!require(opened && selection.called && selection.accepted && selection.paths.size() == 1U &&
                    selection.paths.front() == file.string(),
                "double click returns the file")) return 1;
   controller.shutdown();

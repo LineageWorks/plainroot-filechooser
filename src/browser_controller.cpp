@@ -20,6 +20,7 @@
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/toolkit/file_preview.h>
+#include <plainroot/toolkit/browser_navigation.hpp>
 #include <plainroot/toolkit/tile_images.h>
 #include <plainroot/toolkit/directory_watch.h>
 #include <plainroot/toolkit/file_actions.h>
@@ -42,6 +43,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -174,6 +176,7 @@ public:
     plainroot_core_fs_entry_kind_v1 kind = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
     plainroot_ui_widget *selection_control = nullptr;
     plainroot_ui_widget *tile = nullptr;
+    plainroot_ui_widget *control() const { return selection_control ? selection_control : tile; }
   };
 
   struct BreadcrumbAction {
@@ -854,8 +857,11 @@ public:
         detail::trace("unable to register responsive browser layout");
       (void)plainroot_toolkit_window_set_ready_callback_v1(
           window_, &Impl::window_ready, this);
-      std::array<plainroot_toolkit_shortcut_v1, 2> shortcuts{};
-      size_t shortcut_count = 0U;
+      std::array<plainroot_toolkit_shortcut_v1, 3> shortcuts{};
+      shortcuts[0] = {sizeof(shortcuts[0]), "filechooser.back", nullptr,
+          PLAINROOT_TOOLKIT_KEY_BACKSPACE, 0, 0,
+          [](void *data, auto *, auto *, const char *) { static_cast<Impl *>(data)->go_back(); }, this};
+      size_t shortcut_count = 1U;
       const std::string location_description = tr("Enter a location");
       uint32_t key = 0U;
       uint32_t modifiers = 0U;
@@ -975,7 +981,23 @@ public:
       plainroot_toolkit_application_quit(application_);
   }
 
-  void navigate(std::string path) {
+  void go_back() {
+    if (current_path_.empty()) return;
+    focus_listing_after_load_ = true;
+    if (recent_mode_) { navigate(current_path_, false); return; }
+    if (!history_.empty()) {
+      auto path = std::move(history_.back());
+      history_.pop_back();
+      if (path.empty()) show_recent(false);
+      else navigate(std::move(path), false);
+    } else {
+      auto path = parent_path(current_path_);
+      if (path != current_path_) navigate(std::move(path), false);
+      else focus_listing_after_load_ = false;
+    }
+  }
+
+  void navigate(std::string path, bool record = true) {
     if (path.empty() || path.front() != '/') {
       set_status(tr("Choose an absolute directory path."));
       return;
@@ -993,6 +1015,8 @@ public:
       (void)plainroot_ui_widget_set_text_v1(new_folder_field_, "", 0U);
     if (new_folder_form_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(new_folder_form_, 0U);
+    if (record && !current_path_.empty() && (current_path_ != path || recent_mode_))
+      history_.push_back(recent_mode_ ? "" : current_path_);
     current_path_ = std::move(path);
     recent_mode_ = false;
     stop_directory_watch();
@@ -1049,6 +1073,8 @@ private:
       pending_action_menu_path_.clear();
       selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
       selected_paths_.clear();
+      range_anchor_.clear();
+      pending_symlink_selections_.clear();
       clear_preview();
     }
     if (!background) {
@@ -1331,8 +1357,14 @@ private:
   }
 
   static void recent_activated(void *user_data, plainroot_ui_widget *) {
-    auto &self = *static_cast<Impl *>(user_data);
+    static_cast<Impl *>(user_data)->show_recent(true);
+  }
+
+  void show_recent(bool record) {
+    auto &self = *this;
     self.stop_directory_watch();
+    if (record && !self.recent_mode_ && !self.current_path_.empty())
+      self.history_.push_back(self.current_path_);
     self.recent_mode_ = true;
     self.sync_place_selection();
     self.sort_order_ = detail::DirectorySortOrder::recent_first;
@@ -1868,6 +1900,7 @@ private:
 
   static void entry_activated(void *user_data, plainroot_ui_widget *) {
     auto &action = *static_cast<EntryAction *>(user_data);
+    action.controller->range_anchor_ = action.path;
     action.controller->select_entry(action);
   }
 
@@ -1875,8 +1908,9 @@ private:
     auto &action = *static_cast<EntryAction *>(user_data);
     auto &self = *action.controller;
     if (!self.file_actions_) return;
+    self.range_anchor_ = action.path;
     self.select_entry(action);
-    auto *anchor = action.selection_control ? action.selection_control : action.tile;
+    auto *anchor = action.control();
     if (action.selection_control) {
       uint32_t checked = 0;
       if (plainroot_ui_checkbox_get_checked_v1(anchor, &checked) != PLAINROOT_UI_RESULT_OK)
@@ -1900,7 +1934,11 @@ private:
 
   void open_entry(const std::string &path, plainroot_core_fs_entry_kind_v1 kind) {
     if (file_actions_ != nullptr) plainroot_toolkit_file_actions_close_v1(file_actions_);
-    if (kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY) { navigate(path); return; }
+    if (kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY) {
+      focus_listing_after_load_ = true;
+      navigate(path);
+      return;
+    }
     if (kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK || kind == PLAINROOT_CORE_FS_ENTRY_UNKNOWN) {
       inspect_symlink(path);
       return;
@@ -1929,18 +1967,91 @@ private:
             entry->tile, entry->path == selected_path_);
   }
 
-  static void checkbox_clicked(void *, plainroot_ui_widget *widget) {
-    uint32_t checked = 0;
-    if (plainroot_ui_checkbox_get_checked_v1(widget, &checked) == PLAINROOT_UI_RESULT_OK)
-      (void)plainroot_ui_checkbox_set_checked_v1(widget, checked == 0U);
+  void select_with_modifiers(EntryAction &action, uint32_t mods, bool toggle) {
+    const bool control = mods & PLAINROOT_UI_MODIFIER_CONTROL;
+    if (allow_multiple_ && (mods & PLAINROOT_UI_MODIFIER_SHIFT) && !control) {
+      const auto position = [&](const auto &path) {
+        return std::find_if(actions_.begin(), actions_.end(),
+            [&](const auto &entry) { return entry->path == path; });
+      };
+      const auto target = position(action.path);
+      auto anchor = position(range_anchor_);
+      if (anchor == actions_.end()) {
+        anchor = target;
+        range_anchor_ = action.path;
+      }
+      auto first = std::min(anchor, target), last = std::max(anchor, target);
+      pending_symlink_selections_.clear();
+      const std::unordered_set<std::string> previously_selected(selected_paths_.begin(), selected_paths_.end());
+      selected_paths_.clear();
+      range_selecting_ = true;
+      for (auto it = actions_.begin(); it != actions_.end(); ++it) {
+        auto &entry = **it;
+        if (!entry.selection_control) continue;
+        const bool in_range = it >= first && it <= last;
+        const bool inspect = in_range && entry.kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK &&
+                             !previously_selected.contains(entry.path);
+        if (inspect) inspect_symlink_selection(entry.path);
+        const bool check = in_range && !inspect;
+        if (check) selected_paths_.push_back(entry.path);
+        plainroot_ui_checkbox_set_checked_v1(entry.selection_control, check);
+      }
+      range_selecting_ = false;
+      select_entry(action);
+      return;
+    }
+    range_anchor_ = action.path;
+    if (action.selection_control) {
+      uint32_t checked = 0;
+      plainroot_ui_checkbox_get_checked_v1(action.selection_control, &checked);
+      plainroot_ui_checkbox_set_checked_v1(action.selection_control, toggle || control ? !checked : 1);
+      if (checked && !toggle && !control) select_entry(action);
+    } else select_entry(action);
   }
 
-  static void grid_icon_activated(void *user_data, plainroot_ui_widget *widget) {
-    auto &action = *static_cast<EntryAction *>(user_data);
-    if (action.selection_control != nullptr)
-      checkbox_clicked(user_data, action.selection_control);
-    else
-      entry_activated(user_data, widget);
+  static void entry_pointer(void *data, plainroot_ui_widget *, uint32_t mods, uint32_t count) {
+    auto &action = *static_cast<EntryAction *>(data);
+    if (count == 2) action.controller->open_entry(action.path, action.kind);
+    else action.controller->select_with_modifiers(action, mods, true);
+  }
+
+  static void grid_icon_activated(void *data, plainroot_ui_widget *) {
+    auto &action = *static_cast<EntryAction *>(data);
+    action.controller->select_with_modifiers(action, 0, true);
+  }
+
+  static plainroot_ui_result_v1 entry_key(void *data, plainroot_ui_widget *,
+                                         const plainroot_ui_event_v1 *event, uint8_t *handled) {
+    auto &action = *static_cast<EntryAction *>(data);
+    auto &self = *action.controller;
+    if (event->type != PLAINROOT_UI_EVENT_KEY_DOWN ||
+        event->modifiers & (PLAINROOT_UI_MODIFIER_ALT | PLAINROOT_UI_MODIFIER_SUPER))
+      return PLAINROOT_UI_RESULT_OK;
+    if (event->key == PLAINROOT_UI_KEY_ENTER && !event->modifiers) {
+      self.focus_listing_after_load_ = action.kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY;
+      self.open_entry(action.path, action.kind);
+    } else if (event->key == PLAINROOT_UI_KEY_BACKSPACE && !event->modifiers) {
+      self.go_back();
+    } else if (event->key == PLAINROOT_UI_KEY_SPACE) {
+      self.select_with_modifiers(action, event->modifiers, true);
+    } else if (plainroot::toolkit::browser_navigation_key(event->key)) {
+      const auto from = std::find_if(self.actions_.begin(), self.actions_.end(),
+          [&](const auto &entry) { return entry.get() == &action; });
+      const auto target = plainroot::toolkit::browser_neighbor(
+          self.actions_.size(), from - self.actions_.begin(), event->key,
+          [&](size_t i) { return self.actions_[i]->control(); });
+      if (target >= self.actions_.size()) return PLAINROOT_UI_RESULT_OK;
+      auto &next = *self.actions_[target];
+      plainroot_ui_widget_accessibility_perform_action_v1(next.control(), PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+      if (!(event->modifiers & PLAINROOT_UI_MODIFIER_CONTROL)) {
+        if (self.range_anchor_.empty()) self.range_anchor_ = action.path;
+        if (self.allow_multiple_ && !(event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT))
+          self.select_entry(next);
+        else self.select_with_modifiers(next, event->modifiers, false);
+      }
+    } else return PLAINROOT_UI_RESULT_OK;
+    *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
+    return PLAINROOT_UI_RESULT_OK;
   }
 
   static void breadcrumb_activated(void *user_data, plainroot_ui_widget *) {
@@ -1956,7 +2067,7 @@ private:
       return;
     if (action.controller->location_request_pending_)
       action.controller->close_location_entry(false);
-    if (action.controller->setting_symlink_selection_)
+    if (action.controller->setting_symlink_selection_ || action.controller->range_selecting_)
       return;
     uint32_t checked = 0;
     if (plainroot_ui_checkbox_get_checked_v1(widget, &checked) !=
@@ -1966,8 +2077,10 @@ private:
       action.controller->setting_symlink_selection_ = true;
       (void)plainroot_ui_checkbox_set_checked_v1(widget, 0U);
       action.controller->setting_symlink_selection_ = false;
-      (void)plainroot_ui_widget_set_enabled_v1(widget, 0U);
-      action.controller->inspect_symlink_selection(action.path);
+      const auto &pending = action.controller->pending_symlink_selections_;
+      if (std::none_of(pending.begin(), pending.end(),
+          [&](const auto &item) { return item.second == action.path; }))
+        action.controller->inspect_symlink_selection(action.path);
       return;
     }
     action.controller->pending_action_menu_path_.clear();
@@ -1979,6 +2092,7 @@ private:
     } else if (found != selected.end()) {
       selected.erase(found);
     }
+    action.controller->range_anchor_ = action.path;
     if (checked != 0U) {
       action.controller->selected_path_ = action.path;
       action.controller->selected_kind_ = action.kind;
@@ -2406,6 +2520,18 @@ private:
                                        selected_paths_.end(), selected_path);
           if (found == selected_paths_.end())
             selected_paths_.push_back(selected_path);
+          const auto entry = std::find_if(actions_.begin(), actions_.end(),
+              [&](const auto &action) { return action->path == selected_path; });
+          if (entry != actions_.end() && (*entry)->selection_control) {
+            setting_symlink_selection_ = true;
+            plainroot_ui_checkbox_set_checked_v1((*entry)->selection_control, 1);
+            setting_symlink_selection_ = false;
+            if (pending_action_menu_path_ == selected_path) {
+              pending_action_menu_path_.clear();
+              plainroot_toolkit_file_actions_show_v1(file_actions_, (*entry)->selection_control,
+                                                     selected_path.c_str(), current_path_.c_str());
+            }
+          }
           if (detail::selection_mode_allows_image_preview(select_directory_))
             request_preview(selected_path);
           else
@@ -2420,7 +2546,6 @@ private:
           if (pending_action_menu_path_ == selected_path) pending_action_menu_path_.clear();
           set_status(tr("This item cannot be selected here."));
         }
-        schedule_render();
         request_redraw();
         return;
       }
@@ -2925,11 +3050,11 @@ private:
         entry_content = control;
       }
       if (control != nullptr &&
-          plainroot_ui_widget_set_click_handlers_v1(
-              control, selectable ? &Impl::checkbox_clicked : &Impl::entry_activated,
-              &Impl::entry_double_clicked, action.get()) != PLAINROOT_UI_RESULT_OK)
+          plainroot_ui_widget_set_click_handler_v2(control, &Impl::entry_pointer, action.get()) != PLAINROOT_UI_RESULT_OK)
         control = nullptr;
       if (selectable) action->selection_control = control;
+      if (control)
+        plainroot_ui_widget_set_input_callbacks_v1(control, &Impl::entry_key, nullptr, nullptr, action.get());
       if (action->tile == nullptr) {
         auto *name_row = plainroot_ui_box_create_v1(
             context_, grid_view_ ? PLAINROOT_UI_AXIS_VERTICAL
@@ -2947,9 +3072,10 @@ private:
                   context_, icon_id, 20.0F, PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3,
                   nullptr, 0, 1U, 0.0F);
         if (grid_view_) image_control = icon;
-        if (grid_view_ && icon != nullptr)
-          (void)plainroot_ui_widget_set_click_handlers_v1(
-              icon, &Impl::grid_icon_activated, &Impl::entry_double_clicked, action.get());
+        if (grid_view_ && icon != nullptr) {
+          plainroot_ui_widget_set_click_handler_v2(icon, &Impl::entry_pointer, action.get());
+          plainroot_ui_widget_set_input_callbacks_v1(icon, &Impl::entry_key, nullptr, nullptr, action.get());
+        }
         entry_content = add(name_row, icon) && add(name_row, entry_content)
                             ? name_row : nullptr;
       }
@@ -3034,18 +3160,12 @@ private:
       actions_.push_back(std::move(action));
     }
 
-    if (!pending_action_menu_path_.empty()) {
-      const std::string pending = std::move(pending_action_menu_path_);
-      pending_action_menu_path_.clear();
-      for (const auto &action : actions_) {
-        if (action->path == pending && action->selection_control != nullptr) {
-          plainroot_toolkit_file_actions_show_v1(file_actions_, action->selection_control,
-                                                 pending.c_str(), current_path_.c_str());
-          break;
-        }
-      }
+    if (focus_listing_after_load_ && !directory_loading_) {
+      focus_listing_after_load_ = false;
+      if (!actions_.empty())
+        plainroot_ui_widget_accessibility_perform_action_v1(actions_.front()->control(),
+                                                           PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
     }
-
     if (status_error_.empty() && !directory_loading_) {
       if (selected_filter_has_mime() && entries_mime_classified_ &&
           !mime_database_available_) {
@@ -3395,6 +3515,10 @@ private:
   std::string pending_save_path_;
   std::string selected_path_;
   std::string pending_action_menu_path_;
+  std::string range_anchor_;
+  std::vector<std::string> history_;
+  bool range_selecting_ = false;
+  bool focus_listing_after_load_ = false;
   plainroot_core_fs_entry_kind_v1 selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
   std::vector<std::string> selected_paths_;
   std::unordered_map<uint64_t, std::string> pending_symlink_selections_;
