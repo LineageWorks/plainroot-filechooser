@@ -626,3 +626,6 @@ msgstr "المالك"
 
 msgid "Permissions"
 msgstr "الأذونات"
+
+msgid "Trash is unavailable here. Permanently delete this item?"
+msgstr "سلة المهملات غير متاحة هنا. هل تريد حذف هذا العنصر نهائيًا؟"

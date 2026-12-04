@@ -625,3 +625,6 @@ msgstr "Eigentümer"
 
 msgid "Permissions"
 msgstr "Berechtigungen"
+
+msgid "Trash is unavailable here. Permanently delete this item?"
+msgstr "Der Papierkorb ist hier nicht verfügbar. Dieses Element dauerhaft löschen?"

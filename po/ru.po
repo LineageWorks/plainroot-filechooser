@@ -626,3 +626,6 @@ msgstr "Владелец"
 
 msgid "Permissions"
 msgstr "Права доступа"
+
+msgid "Trash is unavailable here. Permanently delete this item?"
+msgstr "Корзина здесь недоступна. Удалить этот объект безвозвратно?"
