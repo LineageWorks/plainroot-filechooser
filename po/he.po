@@ -619,3 +619,9 @@ msgstr "התיקייה נבחרה. יש לבחור בפתיחה כדי להיכ�
 
 msgid "Close"
 msgstr "סגירה"
+
+msgid "Owner"
+msgstr "בעלים"
+
+msgid "Permissions"
+msgstr "הרשאות"

@@ -619,3 +619,9 @@ msgstr "Ordner ausgewählt. Wählen Sie Öffnen, um ihn zu öffnen."
 
 msgid "Close"
 msgstr "Schließen"
+
+msgid "Owner"
+msgstr "Eigentümer"
+
+msgid "Permissions"
+msgstr "Berechtigungen"

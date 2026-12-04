@@ -620,3 +620,9 @@ msgstr "تم تحديد المجلد. اختر فتح للدخول إليه."
 
 msgid "Close"
 msgstr "إغلاق"
+
+msgid "Owner"
+msgstr "المالك"
+
+msgid "Permissions"
+msgstr "الأذونات"

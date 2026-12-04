@@ -620,3 +620,9 @@ msgstr "Папка выбрана. Нажмите «Открыть», чтобы
 
 msgid "Close"
 msgstr "Закрыть"
+
+msgid "Owner"
+msgstr "Владелец"
+
+msgid "Permissions"
+msgstr "Права доступа"

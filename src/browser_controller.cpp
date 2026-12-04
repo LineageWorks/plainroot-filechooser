@@ -498,17 +498,18 @@ public:
         tr("Empty file").c_str());
     preview_widget_ = preview_ == nullptr ? nullptr :
         plainroot_toolkit_file_preview_widget_v1(preview_);
-    const std::array<std::string, 13> action_text{
+    const std::array<std::string, 15> action_text{
         tr("Open"), tr("Open With…"), tr("Copy"), tr("Paste"), tr("Delete"),
         tr("Properties"), tr("No applications available."),
         tr("No files selected."), tr("Type"), tr("Size"), tr("Modified"),
-        tr("Location"), tr("Close")};
+        tr("Location"), tr("Close"), tr("Owner"), tr("Permissions")};
     const plainroot_toolkit_file_action_labels_v1 action_labels{
         sizeof(action_labels), action_text[0].c_str(), action_text[1].c_str(),
         action_text[2].c_str(), action_text[3].c_str(), action_text[4].c_str(),
         action_text[5].c_str(), action_text[6].c_str(), action_text[7].c_str(),
         action_text[8].c_str(), action_text[9].c_str(), action_text[10].c_str(),
-        action_text[11].c_str(), action_text[12].c_str()};
+        action_text[11].c_str(), action_text[12].c_str(), action_text[13].c_str(),
+        action_text[14].c_str()};
     file_actions_ = plainroot_toolkit_file_actions_create_v1(
         context_, application_, &action_labels, &Impl::file_action_event, this);
     if (preview_panel_ != nullptr)
