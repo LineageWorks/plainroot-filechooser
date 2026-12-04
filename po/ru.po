@@ -590,3 +590,33 @@ msgstr "Список"
 
 msgid "Grid"
 msgstr "Сетка"
+
+msgid "File actions"
+msgstr "Действия с файлами"
+
+msgid "Open With…"
+msgstr "Открыть с помощью…"
+
+msgid "Copy"
+msgstr "Копировать"
+
+msgid "Paste"
+msgstr "Вставить"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Properties"
+msgstr "Свойства"
+
+msgid "No applications available."
+msgstr "Нет доступных приложений."
+
+msgid "No files selected."
+msgstr "Файлы не выбраны."
+
+msgid "Folder selected. Choose Open to enter it."
+msgstr "Папка выбрана. Нажмите «Открыть», чтобы перейти в неё."
+
+msgid "Close"
+msgstr "Закрыть"

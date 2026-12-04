@@ -12,7 +12,7 @@ project(
 )
 
 toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.21.0')
-ui_dep = dependency('plainroot-ui', version: '>= 0.40.0')
+ui_dep = dependency('plainroot-ui', version: '>= 0.41.0')
 core_dep = dependency('plainroot-core', version: '>= 0.8.0')
 i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
 storage_dep = dependency('plainroot-storage-client', version: '>= 0.1.0')
@@ -20,7 +20,7 @@ network_storage_dep = dependency(
   'plainroot-storage-network-client',
   version: '>= 0.1.0',
 )
-preview_dep = dependency('plainroot-toolkit-file-preview')
+preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.2.0')
 glib_dep = dependency('glib-2.0', version: '>= 2.66')
 threads_dep = dependency('threads')
 systemd_dep = dependency('libsystemd')
@@ -234,6 +234,10 @@ browser_accessibility_test = executable(
   build_by_default: get_option('build_tests'),
 )
 test('FileChooser stable accessible input names', browser_accessibility_test)
+test('FileChooser pointer selection and activation', browser_accessibility_test,
+     args: ['--pointer-activation'])
+test('FileChooser pointer multiple selection', browser_accessibility_test,
+     args: ['--pointer-multiple'])
 test('FileChooser OpenFile read-only selection', browser_accessibility_test,
      args: ['--read-only-selection'])
 rtl_browser_test_env = environment()

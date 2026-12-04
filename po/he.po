@@ -589,3 +589,33 @@ msgstr "רשימה"
 
 msgid "Grid"
 msgstr "רשת"
+
+msgid "File actions"
+msgstr "פעולות קובץ"
+
+msgid "Open With…"
+msgstr "פתיחה באמצעות…"
+
+msgid "Copy"
+msgstr "העתקה"
+
+msgid "Paste"
+msgstr "הדבקה"
+
+msgid "Delete"
+msgstr "מחיקה"
+
+msgid "Properties"
+msgstr "מאפיינים"
+
+msgid "No applications available."
+msgstr "אין יישומים זמינים."
+
+msgid "No files selected."
+msgstr "לא נבחרו קבצים."
+
+msgid "Folder selected. Choose Open to enter it."
+msgstr "התיקייה נבחרה. יש לבחור בפתיחה כדי להיכנס אליה."
+
+msgid "Close"
+msgstr "סגירה"

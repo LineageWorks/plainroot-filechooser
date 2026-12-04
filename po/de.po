@@ -589,3 +589,33 @@ msgstr "Liste"
 
 msgid "Grid"
 msgstr "Raster"
+
+msgid "File actions"
+msgstr "Dateiaktionen"
+
+msgid "Open With…"
+msgstr "Öffnen mit…"
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Paste"
+msgstr "Einfügen"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Properties"
+msgstr "Eigenschaften"
+
+msgid "No applications available."
+msgstr "Keine Anwendungen verfügbar."
+
+msgid "No files selected."
+msgstr "Keine Dateien ausgewählt."
+
+msgid "Folder selected. Choose Open to enter it."
+msgstr "Ordner ausgewählt. Wählen Sie Öffnen, um ihn zu öffnen."
+
+msgid "Close"
+msgstr "Schließen"

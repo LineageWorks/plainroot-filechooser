@@ -20,6 +20,7 @@
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/toolkit/file_preview.h>
+#include <plainroot/toolkit/file_actions.h>
 #include <plainroot/ui/style.h>
 
 #include <glib.h>
@@ -144,6 +145,10 @@ public:
     if (storage_bridge_ != nullptr)
       storage_bridge_->stop();
     loader_.stop();
+    if (file_actions_ != nullptr) {
+      plainroot_toolkit_file_actions_destroy_v1(file_actions_);
+      file_actions_ = nullptr;
+    }
     auto *unused_entries = grid_view_ ? entries_list_ : entries_grid_;
     if (unused_entries != nullptr) {
       (void)plainroot_ui_widget_destroy_subtree_v1(unused_entries);
@@ -277,8 +282,6 @@ public:
         context_, PLAINROOT_UI_ICON_MORE, more_actions_label.c_str(),
         static_cast<uint32_t>(more_actions_label.size()), 0.0F,
         &Impl::more_actions_activated, this);
-    if (more_actions_button_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(more_actions_button_, 0U);
     more_actions_menu_ =
         plainroot_ui_menu_create_v1(context_, more_actions_button_, 0.0F);
     const std::string bookmark_label = tr("Bookmark folder");
@@ -291,6 +294,11 @@ public:
         context_, new_folder_label.c_str(),
         static_cast<uint32_t>(new_folder_label.size()), 0.0F,
         &Impl::new_folder_activated, this);
+    const std::string file_actions_label = tr("File actions");
+    file_actions_menu_item_ = plainroot_ui_menu_item_create_v1(
+        context_, file_actions_label.c_str(),
+        static_cast<uint32_t>(file_actions_label.size()), 0.0F,
+        &Impl::background_actions_activated, this);
     bookmark_button_ =
         make_button("Bookmark folder", &Impl::bookmark_activated);
     new_folder_button_ = make_button("New folder", &Impl::new_folder_activated);
@@ -471,6 +479,8 @@ public:
         context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
     preview_panel_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 0.0F);
+    preview_info_ = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_VERTICAL, 4.0F, 0.0F);
     const std::string preview_heading = tr("Preview");
     preview_heading_ = plainroot_ui_label_create_v1(
         context_, preview_heading.c_str(),
@@ -488,6 +498,19 @@ public:
         tr("Empty file").c_str());
     preview_widget_ = preview_ == nullptr ? nullptr :
         plainroot_toolkit_file_preview_widget_v1(preview_);
+    const std::array<std::string, 13> action_text{
+        tr("Open"), tr("Open With…"), tr("Copy"), tr("Paste"), tr("Delete"),
+        tr("Properties"), tr("No applications available."),
+        tr("No files selected."), tr("Type"), tr("Size"), tr("Modified"),
+        tr("Location"), tr("Close")};
+    const plainroot_toolkit_file_action_labels_v1 action_labels{
+        sizeof(action_labels), action_text[0].c_str(), action_text[1].c_str(),
+        action_text[2].c_str(), action_text[3].c_str(), action_text[4].c_str(),
+        action_text[5].c_str(), action_text[6].c_str(), action_text[7].c_str(),
+        action_text[8].c_str(), action_text[9].c_str(), action_text[10].c_str(),
+        action_text[11].c_str(), action_text[12].c_str()};
+    file_actions_ = plainroot_toolkit_file_actions_create_v1(
+        context_, application_, &action_labels, &Impl::file_action_event, this);
     if (preview_panel_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 0U);
     status_label_ = make_label("Loading folder…", 0.0F);
@@ -577,6 +600,8 @@ public:
         list_button_ == nullptr || grid_button_ == nullptr ||
         view_controls == nullptr || preview_panel_ == nullptr ||
         preview_heading_ == nullptr || preview_widget_ == nullptr ||
+        preview_info_ == nullptr || file_actions_ == nullptr ||
+        file_actions_menu_item_ == nullptr ||
         status_label_ == nullptr ||
         footer == nullptr || footer_row == nullptr || footer_actions == nullptr ||
         selected_label_ == nullptr || select == nullptr ||
@@ -733,6 +758,7 @@ public:
         !add(location_places_actions, more_actions_button_) ||
         !add(more_actions_menu_, bookmark_menu_item_) ||
         !add(more_actions_menu_, new_folder_menu_item_) ||
+        !add(more_actions_menu_, file_actions_menu_item_) ||
         !add(location_actions, location_folder_actions_) ||
         !add(location_folder_actions_, bookmark_button_) ||
         !add(location_folder_actions_, new_folder_button_) ||
@@ -767,6 +793,7 @@ public:
         !add(browser_body_, expanded_preview_slot_) ||
         !add(preview_panel_, preview_heading_) ||
         !add(preview_panel_, preview_widget_) ||
+        !add(preview_panel_, preview_info_) ||
         !add(footer_padding, footer) || !add(footer, status_label_) ||
         (show_filename_entry && !add(footer, filename_row)) ||
         !add(footer, footer_row) || !add(footer_row, selected_label_) ||
@@ -806,6 +833,11 @@ public:
     window_ = window;
     if (preview_ != nullptr)
       plainroot_toolkit_file_preview_set_window_v1(preview_, window_);
+    if (file_actions_ != nullptr)
+      plainroot_toolkit_file_actions_set_window_v1(
+          file_actions_, window_,
+          plainroot_i18n_get_layout_direction_v1() == PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
+              ? PLAINROOT_UI_TEXT_RTL : PLAINROOT_UI_TEXT_LTR);
     if (window_ != nullptr) {
       if (plainroot_toolkit_window_set_resize_callback_v1(
               window_, &Impl::window_resized, this) !=
@@ -980,6 +1012,8 @@ private:
     if (!preserve_selection) {
       (void)plainroot_ui_scroll_area_set_offset_v1(page_scroll_, 0.0F, 0.0F);
       selected_path_.clear();
+      pending_action_menu_path_.clear();
+      selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
       selected_paths_.clear();
       clear_preview();
     }
@@ -1414,6 +1448,37 @@ private:
     }
   }
 
+  static void background_actions_activated(void *user_data, plainroot_ui_widget *) {
+    auto &self = *static_cast<Impl *>(user_data);
+    if (self.file_actions_ != nullptr && self.more_actions_button_ != nullptr)
+      plainroot_toolkit_file_actions_show_v1(self.file_actions_, self.more_actions_button_,
+                                            nullptr, self.current_path_.c_str());
+  }
+
+  static void file_action_event(void *user_data, uint32_t event,
+                                const char *path, const char *message) {
+    auto &self = *static_cast<Impl *>(user_data);
+    if (event == PLAINROOT_TOOLKIT_FILE_ACTION_OPEN && path != nullptr) {
+      const std::string selected(path);
+      auto kind = selected == self.selected_path_ ? self.selected_kind_
+                                                   : PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
+      for (const auto &entry : self.entries_) {
+        const auto entry_path = entry.path.empty() ? join_path(self.current_path_, entry.name)
+                                                   : entry.path;
+        if (entry_path == selected) { kind = entry.kind; break; }
+      }
+      self.open_entry(selected, kind);
+    } else if (event == PLAINROOT_TOOLKIT_FILE_ACTION_CHANGED && path != nullptr &&
+               self.current_path_ == path) {
+      self.request_directory_load(false);
+    } else if (event == PLAINROOT_TOOLKIT_FILE_ACTION_ERROR && message != nullptr) {
+      self.set_status(message);
+      self.request_redraw();
+    } else if (event == PLAINROOT_TOOLKIT_FILE_ACTION_REDRAW) {
+      self.request_redraw();
+    }
+  }
+
   static void bookmark_activated(void *user_data, plainroot_ui_widget *) {
     auto &self = *static_cast<Impl *>(user_data);
     if (!self.bookmarks_available_ || self.current_path_.empty()) {
@@ -1719,6 +1784,7 @@ private:
     self.initial_filename_.assign(value == nullptr ? "" : value, length);
     if (!self.save_file_ && self.uses_filename_field()) {
       self.selected_path_.clear();
+      self.selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
       self.update_tile_selection();
       self.clear_preview();
       if (self.initial_filename_.empty()) {
@@ -1734,53 +1800,68 @@ private:
     }
   }
 
-  static void entry_activated(void *user_data, plainroot_ui_widget *) {
-    auto &action = *static_cast<EntryAction *>(user_data);
-    if (action.controller->location_request_pending_)
-      action.controller->close_location_entry(false);
+  void select_entry(const EntryAction &action) {
+    if (location_request_pending_) close_location_entry(false);
+    pending_action_menu_path_.clear();
+    selected_path_ = action.path;
+    selected_kind_ = action.kind;
+    update_tile_selection();
+    if (allow_multiple_)
+      update_selection_summary();
+    else
+      set_label(selected_label_, display_path(action.path));
     if (action.kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY) {
-      action.controller->navigate(action.path);
+      set_status(tr("Folder selected. Choose Open to enter it."));
+      request_preview(action.path, false);
+    } else {
+      if (filename_field_ != nullptr) {
+        const std::string filename = action.path.substr(action.path.find_last_of('/') + 1U);
+        initial_filename_ = save_file_ ? filename : display_path(filename);
+        set_label(filename_field_, display_path(filename));
+      }
+      set_status(tr(save_file_ ? "File name copied from the selection."
+                               : select_directory_ ? "This item cannot be selected here."
+                                                   : "File selected. Choose Open to return it."));
+      request_preview(action.path);
+    }
+    request_redraw();
+  }
+
+  static void entry_activated(void *user_data, plainroot_ui_widget *widget) {
+    auto &action = *static_cast<EntryAction *>(user_data);
+    action.controller->select_entry(action);
+    if (widget != nullptr && action.controller->file_actions_ != nullptr)
+      plainroot_toolkit_file_actions_show_v1(action.controller->file_actions_,
+          widget, action.path.c_str(), action.controller->current_path_.c_str());
+  }
+
+  static void entry_double_clicked(void *user_data, plainroot_ui_widget *) {
+    auto &action = *static_cast<EntryAction *>(user_data);
+    action.controller->open_entry(action.path, action.kind);
+  }
+
+  void open_entry(const std::string &path, plainroot_core_fs_entry_kind_v1 kind) {
+    if (file_actions_ != nullptr) plainroot_toolkit_file_actions_close_v1(file_actions_);
+    if (kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY) { navigate(path); return; }
+    if (kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK || kind == PLAINROOT_CORE_FS_ENTRY_UNKNOWN) {
+      inspect_symlink(path);
       return;
     }
-    if (action.kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK) {
-      action.controller->inspect_symlink(action.path);
+    if (select_directory_ || !save_files_.empty()) {
+      set_status(tr("This item cannot be selected here."));
+      request_redraw();
       return;
     }
-    if (action.controller->select_directory_) {
-      action.controller->set_status(
-          tr("Choose the current folder with Select folder."));
-      action.controller->request_redraw();
+    if (allow_multiple_) {
+      if (std::find(selected_paths_.begin(), selected_paths_.end(), path) == selected_paths_.end())
+        selected_paths_.push_back(path);
+      complete_selection(selected_paths_);
       return;
     }
-    if (action.controller->save_file_) {
-      const std::string filename = parent_path(action.path) == "/"
-                                       ? action.path.substr(1)
-                                       : action.path.substr(
-                                             action.path.find_last_of('/') + 1U);
-      set_label(action.controller->filename_field_, filename);
-      action.controller->initial_filename_ = filename;
-      action.controller->set_status(tr("File name copied from the selection."));
-      action.controller->request_redraw();
-      return;
-    }
-    if (action.controller->allow_multiple_)
-      return;
-    if (action.controller->filename_field_ != nullptr) {
-      const std::string filename =
-          parent_path(action.path) == "/"
-              ? action.path.substr(1)
-              : action.path.substr(action.path.find_last_of('/') + 1U);
-      action.controller->initial_filename_ = display_path(filename);
-      set_label(action.controller->filename_field_,
-                action.controller->initial_filename_);
-    }
-    action.controller->selected_path_ = action.path;
-    action.controller->update_tile_selection();
-    set_label(action.controller->selected_label_, display_path(action.path));
-    action.controller->set_status(
-        tr("File selected. Choose Open to return it."));
-    action.controller->request_preview(action.path);
-    action.controller->request_redraw();
+    EntryAction action{this, path, kind};
+    select_entry(action);
+    if (save_file_) accept_save_file();
+    else accept_open_file();
   }
 
   void update_tile_selection() {
@@ -1790,14 +1871,18 @@ private:
             entry->tile, entry->path == selected_path_);
   }
 
+  static void checkbox_clicked(void *, plainroot_ui_widget *widget) {
+    uint32_t checked = 0;
+    if (plainroot_ui_checkbox_get_checked_v1(widget, &checked) == PLAINROOT_UI_RESULT_OK)
+      (void)plainroot_ui_checkbox_set_checked_v1(widget, checked == 0U);
+  }
+
   static void grid_icon_activated(void *user_data, plainroot_ui_widget *widget) {
     auto &action = *static_cast<EntryAction *>(user_data);
-    if (action.selection_control != nullptr) {
-      (void)plainroot_ui_widget_accessibility_perform_action_v1(
-          action.selection_control, PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT);
-    } else {
+    if (action.selection_control != nullptr)
+      checkbox_clicked(user_data, action.selection_control);
+    else
       entry_activated(user_data, widget);
-    }
   }
 
   static void breadcrumb_activated(void *user_data, plainroot_ui_widget *) {
@@ -1824,9 +1909,11 @@ private:
       (void)plainroot_ui_checkbox_set_checked_v1(widget, 0U);
       action.controller->setting_symlink_selection_ = false;
       (void)plainroot_ui_widget_set_enabled_v1(widget, 0U);
+      action.controller->pending_action_menu_path_ = action.path;
       action.controller->inspect_symlink_selection(action.path);
       return;
     }
+    action.controller->pending_action_menu_path_.clear();
     auto &selected = action.controller->selected_paths_;
     const auto found = std::find(selected.begin(), selected.end(), action.path);
     if (checked != 0U) {
@@ -1835,18 +1922,32 @@ private:
     } else if (found != selected.end()) {
       selected.erase(found);
     }
-    if (!detail::selection_mode_allows_image_preview(
-            action.controller->select_directory_)) {
-      action.controller->clear_preview();
-    } else if (checked != 0U) {
-      action.controller->request_preview(action.path);
+    if (checked != 0U) {
+      action.controller->selected_path_ = action.path;
+      action.controller->selected_kind_ = action.kind;
+      action.controller->request_preview(
+          action.path, action.kind != PLAINROOT_CORE_FS_ENTRY_DIRECTORY);
     } else if (action.controller->preview_path_ == action.path) {
-      if (selected.empty())
+      if (selected.empty()) {
+        action.controller->selected_path_.clear();
+        action.controller->selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
         action.controller->clear_preview();
-      else
-        action.controller->request_preview(selected.back());
+      } else {
+        action.controller->selected_path_ = selected.back();
+        auto kind = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
+        for (const auto &entry : action.controller->entries_) {
+          const auto path = entry.path.empty()
+              ? join_path(action.controller->current_path_, entry.name) : entry.path;
+          if (path == selected.back()) { kind = entry.kind; break; }
+        }
+        action.controller->selected_kind_ = kind;
+        action.controller->request_preview(selected.back(), kind != PLAINROOT_CORE_FS_ENTRY_DIRECTORY);
+      }
     }
     action.controller->update_selection_summary();
+    if (checked != 0U && action.controller->file_actions_ != nullptr)
+      plainroot_toolkit_file_actions_show_v1(action.controller->file_actions_, widget,
+          action.path.c_str(), action.controller->current_path_.c_str());
     action.controller->request_redraw();
   }
 
@@ -1880,7 +1981,9 @@ private:
       self.accept_open_file();
       return;
     }
-    self.complete_selection({self.current_path_});
+    self.complete_selection({self.selected_kind_ == PLAINROOT_CORE_FS_ENTRY_DIRECTORY &&
+                                 !self.selected_path_.empty()
+                             ? self.selected_path_ : self.current_path_});
   }
 
   static void overwrite_primary(void *user_data,
@@ -1947,6 +2050,10 @@ private:
 
   void accept_open_file() {
     if (!selected_path_.empty()) {
+      if (selected_kind_ == PLAINROOT_CORE_FS_ENTRY_DIRECTORY) {
+        navigate(selected_path_);
+        return;
+      }
       complete_selection({selected_path_});
       return;
     }
@@ -2212,6 +2319,10 @@ private:
   }
 
   void apply_directory_result(detail::DirectoryResult result) {
+    if (result.operation == detail::DirectoryResult::Operation::InspectMetadata) {
+      apply_preview_metadata(result);
+      return;
+    }
     if (result.operation ==
         detail::DirectoryResult::Operation::InspectLocation) {
       apply_location_result(std::move(result));
@@ -2249,8 +2360,10 @@ private:
           status_error_.clear();
           set_status("");
         } else if (result.result != PLAINROOT_CORE_FS_OK) {
+          if (pending_action_menu_path_ == selected_path) pending_action_menu_path_.clear();
           set_status(tr("This item is no longer available."));
         } else {
+          if (pending_action_menu_path_ == selected_path) pending_action_menu_path_.clear();
           set_status(tr("This item cannot be selected here."));
         }
         schedule_render();
@@ -2264,7 +2377,7 @@ private:
            result.inspected_kind == PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE)) {
         EntryAction action{this, std::move(result.path),
                            result.inspected_kind};
-        entry_activated(&action, nullptr);
+        open_entry(action.path, action.kind);
       } else {
         set_status(tr("This item is no longer available."));
       }
@@ -2618,6 +2731,8 @@ private:
   }
 
   void render_entries() {
+    if (file_actions_ != nullptr)
+      plainroot_toolkit_file_actions_close_v1(file_actions_);
     for (plainroot_ui_widget *row : rows_) {
       (void)plainroot_ui_widget_remove_child_v1(
           grid_view_ ? entries_grid_ : entries_list_, row);
@@ -2695,7 +2810,7 @@ private:
           auto *open_button = plainroot_ui_button_create_v1(
               context_, open_label.c_str(),
               static_cast<uint32_t>(open_label.size()), 1.0F,
-              &Impl::entry_activated, action.get());
+              &Impl::entry_double_clicked, action.get());
           auto *selection_row = plainroot_ui_box_create_v1(
               context_, PLAINROOT_UI_AXIS_HORIZONTAL, 2.0F, 1.0F);
           if (open_button == nullptr || selection_row == nullptr ||
@@ -2708,7 +2823,7 @@ private:
             entry_content = selection_row;
           }
         }
-      } else if (!allow_multiple_ && !select_directory_) {
+      } else {
         const uint32_t icon_id = entry->kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY
                                      ? PLAINROOT_UI_ICON_FOLDER
                                      : PLAINROOT_UI_ICON_INSERT_DRIVE_FILE;
@@ -2718,20 +2833,12 @@ private:
             &Impl::entry_activated, action.get());
         action->tile = control;
         entry_content = control;
-      } else {
-        control = plainroot_ui_button_create_v1(
-            context_, label.c_str(), static_cast<uint32_t>(label.size()), 1.0F,
-            &Impl::entry_activated, action.get());
-        if (control != nullptr &&
-            plainroot_ui_button_set_style_v1(
-                control, PLAINROOT_UI_BUTTON_STYLE_TEXT) != PLAINROOT_UI_RESULT_OK)
-          control = nullptr;
-        if (control != nullptr &&
-            plainroot_ui_button_set_text_alignment_v1(
-                control, PLAINROOT_UI_ALIGN_START) != PLAINROOT_UI_RESULT_OK)
-          control = nullptr;
-        entry_content = control;
       }
+      if (control != nullptr &&
+          plainroot_ui_widget_set_click_handlers_v1(
+              control, selectable ? &Impl::checkbox_clicked : &Impl::entry_activated,
+              &Impl::entry_double_clicked, action.get()) != PLAINROOT_UI_RESULT_OK)
+        control = nullptr;
       if (selectable) action->selection_control = control;
       if (action->tile == nullptr) {
         auto *name_row = plainroot_ui_box_create_v1(
@@ -2749,6 +2856,9 @@ private:
             : plainroot_ui_icon_create_v2(
                   context_, icon_id, 20.0F, PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3,
                   nullptr, 0, 1U, 0.0F);
+        if (grid_view_ && icon != nullptr)
+          (void)plainroot_ui_widget_set_click_handlers_v1(
+              icon, &Impl::grid_icon_activated, &Impl::entry_double_clicked, action.get());
         entry_content = add(name_row, icon) && add(name_row, entry_content)
                             ? name_row : nullptr;
       }
@@ -2826,6 +2936,18 @@ private:
         continue;
       rows_.push_back(row);
       actions_.push_back(std::move(action));
+    }
+
+    if (!pending_action_menu_path_.empty()) {
+      const std::string pending = std::move(pending_action_menu_path_);
+      pending_action_menu_path_.clear();
+      for (const auto &action : actions_) {
+        if (action->path == pending && action->selection_control != nullptr) {
+          plainroot_toolkit_file_actions_show_v1(file_actions_, action->selection_control,
+                                                 pending.c_str(), current_path_.c_str());
+          break;
+        }
+      }
     }
 
     if (status_error_.empty() && !directory_loading_) {
@@ -2998,11 +3120,10 @@ private:
     if (location_folder_actions_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(location_folder_actions_,
                                                compact_actions ? 0U : 1U);
-    if (more_actions_button_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(more_actions_button_,
-                                               compact_actions ? 1U : 0U);
-    if (!compact_actions && more_actions_menu_ != nullptr)
-      (void)plainroot_ui_menu_set_open_v1(more_actions_menu_, 0U);
+    if (bookmark_menu_item_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(bookmark_menu_item_, compact_actions);
+    if (new_folder_menu_item_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(new_folder_menu_item_, compact_actions);
     request_redraw();
   }
 
@@ -3010,23 +3131,70 @@ private:
     return expanded_preview_ ? expanded_preview_slot_ : compact_preview_slot_;
   }
 
-  void request_preview(const std::string &path) {
+  void request_preview(const std::string &path, bool show_content = true) {
     preview_path_ = path;
+    clear_preview_info();
+    loader_.inspect_metadata(path, generation_, ++preview_metadata_request_id_);
     if (preview_ != nullptr)
-      plainroot_toolkit_file_preview_select_v1(preview_, path.c_str());
+      plainroot_toolkit_file_preview_select_v1(preview_, show_content ? path.c_str() : nullptr);
+    if (preview_widget_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(preview_widget_, show_content);
     (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 1U);
     (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 1U);
     request_redraw();
   }
 
   void clear_preview() {
+    ++preview_metadata_request_id_;
     preview_path_.clear();
+    clear_preview_info();
     if (preview_ != nullptr)
       plainroot_toolkit_file_preview_select_v1(preview_, nullptr);
     if (preview_slot() != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 0U);
     if (preview_panel_ != nullptr)
       (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 0U);
+  }
+
+  void clear_preview_info() {
+    for (auto *row : preview_info_rows_) {
+      (void)plainroot_ui_widget_remove_child_v1(preview_info_, row);
+      (void)plainroot_ui_widget_destroy_subtree_v1(row);
+    }
+    preview_info_rows_.clear();
+  }
+
+  void apply_preview_metadata(const detail::DirectoryResult &result) {
+    if (result.generation != generation_ || result.request_id != preview_metadata_request_id_ ||
+        result.path != preview_path_ || result.result != PLAINROOT_CORE_FS_OK)
+      return;
+    detail::DirectoryEntry entry{};
+    entry.name = result.path.substr(result.path.find_last_of('/') + 1U);
+    entry.kind = result.metadata.kind;
+    entry.size_bytes = result.metadata.size_bytes;
+    entry.modified_unix_seconds = result.metadata.modified_unix_seconds;
+    entry.modified_nanoseconds = result.metadata.modified_nanoseconds;
+    entry.metadata_available = true;
+    for (const auto &candidate : entries_) {
+      const std::string path = candidate.path.empty()
+          ? join_path(current_path_, candidate.name) : candidate.path;
+      if (path == result.path) { entry.mime_types = candidate.mime_types; break; }
+    }
+    clear_preview_info();
+    auto fields = detail::format_directory_metadata_displays(
+        entry, tr("Folder"), tr("Unknown type"));
+    fields.push_back({"Location", display_path(parent_path(result.path)), true});
+    for (const auto &field : fields) {
+      const std::string text = tr(field.label_message.c_str()) + ": " +
+                               display_path(field.value);
+      auto *label = plainroot_ui_label_create_v1(context_, text.c_str(),
+          static_cast<uint32_t>(text.size()), PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
+      if (label == nullptr) continue;
+      (void)plainroot_ui_label_set_typography_v1(label, PLAINROOT_UI_LABEL_BODY_SMALL);
+      if (add(preview_info_, label)) preview_info_rows_.push_back(label);
+      else (void)plainroot_ui_widget_destroy_subtree_v1(label);
+    }
+    request_redraw();
   }
 
   static void list_activated(void *user_data, plainroot_ui_widget *) {
@@ -3039,6 +3207,8 @@ private:
 
   void set_grid(bool enabled) {
     auto &self = *this;
+    if (file_actions_ != nullptr)
+      plainroot_toolkit_file_actions_close_v1(file_actions_);
     (void)plainroot_ui_chip_set_selected_v1(list_button_, !enabled);
     (void)plainroot_ui_chip_set_selected_v1(grid_button_, enabled);
     if (grid_view_ == enabled) return;
@@ -3124,6 +3294,8 @@ private:
   std::vector<std::string> save_files_;
   std::string pending_save_path_;
   std::string selected_path_;
+  std::string pending_action_menu_path_;
+  plainroot_core_fs_entry_kind_v1 selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
   std::vector<std::string> selected_paths_;
   std::unordered_map<uint64_t, std::string> pending_symlink_selections_;
   std::vector<BrowserFilter> filters_;
@@ -3180,7 +3352,12 @@ private:
   plainroot_ui_widget *grid_button_ = nullptr;
   bool grid_view_ = false;
   plainroot_toolkit_file_preview *preview_ = nullptr;
+  plainroot_toolkit_file_actions *file_actions_ = nullptr;
+  plainroot_ui_widget *file_actions_menu_item_ = nullptr;
   plainroot_ui_widget *preview_widget_ = nullptr;
+  plainroot_ui_widget *preview_info_ = nullptr;
+  std::vector<plainroot_ui_widget *> preview_info_rows_;
+  uint64_t preview_metadata_request_id_ = 0;
   plainroot_ui_widget *compact_preview_slot_ = nullptr;
   plainroot_ui_widget *expanded_preview_slot_ = nullptr;
   plainroot_ui_widget *preview_panel_ = nullptr;

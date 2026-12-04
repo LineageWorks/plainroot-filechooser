@@ -590,3 +590,33 @@ msgstr "قائمة"
 
 msgid "Grid"
 msgstr "شبكة"
+
+msgid "File actions"
+msgstr "إجراءات الملفات"
+
+msgid "Open With…"
+msgstr "فتح باستخدام…"
+
+msgid "Copy"
+msgstr "نسخ"
+
+msgid "Paste"
+msgstr "لصق"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "Properties"
+msgstr "الخصائص"
+
+msgid "No applications available."
+msgstr "لا توجد تطبيقات متاحة."
+
+msgid "No files selected."
+msgstr "لم تُحدد ملفات."
+
+msgid "Folder selected. Choose Open to enter it."
+msgstr "تم تحديد المجلد. اختر فتح للدخول إليه."
+
+msgid "Close"
+msgstr "إغلاق"

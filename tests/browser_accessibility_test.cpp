@@ -3,6 +3,8 @@
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/ui/widgets.h>
+#include <plainroot/ui/motion.h>
+#include <plainroot/ui/accessibility.h>
 
 #include <glib.h>
 
@@ -988,6 +990,79 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
   return 0;
 }
 
+int run_pointer_activation_test(bool multiple) {
+  TemporaryConfigHome temporary_config;
+  if (!require(temporary_config.ready(), "activation fixture directory")) return 1;
+  const auto folder = temporary_config.browse_directory() / "Folder";
+  const auto file = folder / "document.txt";
+  std::error_code error;
+  std::filesystem::create_directory(folder, error);
+  std::ofstream(file) << "Pointer activation fixture\n";
+  if (!require(!error, "activation fixture creation")) return 1;
+  std::unique_ptr<plainroot_ui_context, decltype(&plainroot_ui_context_destroy)>
+      context(plainroot::filechooser::make_ui_context("en"), &plainroot_ui_context_destroy);
+  if (!require(context != nullptr, "activation context")) return 1;
+  ApplicationTaskQueue task_queue;
+  SelectionResult selection;
+  plainroot::filechooser::BrowserController controller(
+      nullptr, context.get(), &selection_completed, &selection,
+      [&task_queue](plainroot_toolkit_application_task_fn callback, void *data,
+                    plainroot_toolkit_application_task_destroy_fn destroy) {
+        return task_queue.post(callback, data, destroy);
+      });
+  controller.set_allow_multiple(multiple);
+  if (!require(controller.ready() && controller.create_ui(), "activation chooser creation")) return 1;
+  controller.navigate(temporary_config.browse_directory().string());
+  controller.update_viewport(1000, 720);
+  plainroot_ui_rect_v1 bounds{};
+  bounds.struct_size = sizeof(bounds);
+  bounds.width = 1000;
+  bounds.height = 720;
+  const auto layout = [&] { return plainroot_ui_context_layout_v1(context.get(), &bounds) == PLAINROOT_UI_RESULT_OK; };
+  const plainroot_ui_widget *root = nullptr;
+  if (!require(layout() && plainroot_ui_context_get_accessibility_root_v1(context.get(), &root) == PLAINROOT_UI_RESULT_OK,
+               "activation initial layout")) return 1;
+  const auto wait_for = [&](const auto &predicate) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!predicate() && std::chrono::steady_clock::now() < deadline) {
+      (void)task_queue.dispatch_one(std::chrono::milliseconds(10));
+      while (g_main_context_iteration(nullptr, FALSE)) {}
+      if (!layout()) return false;
+    }
+    return predicate();
+  };
+  if (!require(wait_for([&] { return find_widget(root, "Folder/", PLAINROOT_UI_WIDGET_BUTTON) != nullptr; }),
+               "activation folder loaded")) return 1;
+  auto *folder_control = find_widget(root, "Folder/", PLAINROOT_UI_WIDGET_BUTTON);
+  if (!require(dispatch_pointer_click(context.get(), folder_control), "single folder click")) return 1;
+  g_usleep(450000);
+  uint32_t redraw = 0, active = 0;
+  const plainroot_ui_widget *menu = nullptr;
+  if (!require(plainroot_ui_context_advance_animations_v1(context.get(), 0.45F, &redraw, &active) == PLAINROOT_UI_RESULT_OK &&
+                   layout() && !selection.called &&
+                   plainroot_ui_context_accessible_surface_v1(context.get(), 1, &menu) == PLAINROOT_UI_RESULT_OK &&
+                   find_widget(menu, "Open", PLAINROOT_UI_WIDGET_MENU_ITEM) != nullptr,
+               "single click selects the folder and opens actions")) return 1;
+  if (!require(wait_for([&] { return find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr; }),
+               "selection loads folder metadata")) return 1;
+  if (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) && layout(), "dismiss folder actions")) return 1;
+  folder_control = find_widget(root, "Folder/", PLAINROOT_UI_WIDGET_BUTTON);
+  if (!require(dispatch_pointer_click(context.get(), folder_control) &&
+                   dispatch_pointer_click(context.get(), folder_control) &&
+                   wait_for([&] { return find_widget(root, "document.txt", multiple ? PLAINROOT_UI_WIDGET_CHECKBOX : PLAINROOT_UI_WIDGET_BUTTON) != nullptr; }) &&
+                   !selection.called,
+               "double click enters folder without completing request")) return 1;
+  const auto *file_control = find_widget(root, "document.txt", multiple ? PLAINROOT_UI_WIDGET_CHECKBOX : PLAINROOT_UI_WIDGET_BUTTON);
+  if (!require(dispatch_pointer_click(context.get(), file_control) &&
+                   dispatch_pointer_click(context.get(), file_control) &&
+                   selection.called && selection.accepted && selection.paths.size() == 1U &&
+                   selection.paths.front() == file.string(),
+               "double click returns the file")) return 1;
+  controller.shutdown();
+  task_queue.dispatch_ready();
+  return 0;
+}
+
 int run_read_only_selection_test() {
   TemporaryConfigHome temporary_config;
   if (!require(temporary_config.ready(),
@@ -1112,6 +1187,10 @@ int main(int argc, char **argv) {
     return run_rtl_responsive_layout_test("ar");
   if (argc == 2 && std::strcmp(argv[1], "--rtl-responsive-he") == 0)
     return run_rtl_responsive_layout_test("he");
+  if (argc == 2 && std::strcmp(argv[1], "--pointer-activation") == 0)
+    return run_pointer_activation_test(false);
+  if (argc == 2 && std::strcmp(argv[1], "--pointer-multiple") == 0)
+    return run_pointer_activation_test(true);
   if (argc == 2 && std::strcmp(argv[1], "--read-only-selection") == 0)
     return run_read_only_selection_test();
 

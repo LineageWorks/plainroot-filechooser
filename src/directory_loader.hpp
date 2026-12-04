@@ -32,7 +32,8 @@ struct DirectoryResult {
     RecordRecent,
     CreateDirectory,
     InspectSymlink,
-    InspectLocation
+    InspectLocation,
+    InspectMetadata
   };
 
   uint64_t generation = 0;
@@ -48,6 +49,7 @@ struct DirectoryResult {
   plainroot_core_fs_entry_kind_v1 inspected_kind =
       PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
   bool selection_probe = false;
+  plainroot_core_fs_metadata_v1 metadata{};
 };
 
 class DirectoryLoader {
@@ -75,6 +77,8 @@ public:
                        bool selection_probe = false,
                        uint64_t request_id = 0);
   void inspect_location(std::string path, uint64_t generation,
+                        uint64_t request_id);
+  void inspect_metadata(std::string path, uint64_t generation,
                         uint64_t request_id);
   void stop();
 

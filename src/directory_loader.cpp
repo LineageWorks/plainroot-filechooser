@@ -148,6 +148,34 @@ public:
     wake_worker();
   }
 
+  void inspect_metadata(std::string path, uint64_t generation,
+                        uint64_t request_id) {
+    bool failed = false;
+    {
+      std::lock_guard lock(mutex_);
+      if (stopping_) return;
+      failed = startup_failed_.load(std::memory_order_relaxed);
+      if (!failed) {
+        std::erase_if(jobs_, [](const Job &job) {
+          return job.operation == DirectoryResult::Operation::InspectMetadata;
+        });
+        jobs_.push_back({DirectoryResult::Operation::InspectMetadata,
+                         std::move(path), generation, request_id, false, {}, {}});
+      }
+    }
+    if (failed) {
+      DirectoryResult result{};
+      result.operation = DirectoryResult::Operation::InspectMetadata;
+      result.generation = generation;
+      result.request_id = request_id;
+      result.path = std::move(path);
+      result.result = PLAINROOT_CORE_FS_IO_ERROR;
+      publish(std::move(result));
+      return;
+    }
+    wake_worker();
+  }
+
   void request_recent(std::string path, uint64_t generation,
                       bool classify_mime) {
     {
@@ -334,14 +362,16 @@ private:
     }
     if (result == PLAINROOT_CORE_FS_OK &&
         (pending.job.operation == DirectoryResult::Operation::InspectSymlink ||
-         pending.job.operation ==
-             DirectoryResult::Operation::InspectLocation)) {
+         pending.job.operation == DirectoryResult::Operation::InspectLocation ||
+         pending.job.operation == DirectoryResult::Operation::InspectMetadata)) {
       plainroot_core_fs_metadata_v1 metadata{};
       metadata.struct_size = sizeof(metadata);
       delivery.result = plainroot_core_fs_async_request_get_metadata_v1(
           request, &metadata);
-      if (delivery.result == PLAINROOT_CORE_FS_OK)
+      if (delivery.result == PLAINROOT_CORE_FS_OK) {
         delivery.inspected_kind = metadata.kind;
+        delivery.metadata = metadata;
+      }
     }
     pending.owner->publish(std::move(delivery));
     pending.completed = true;
@@ -437,7 +467,9 @@ private:
     } else if (next->job.operation ==
                    DirectoryResult::Operation::InspectSymlink ||
                next->job.operation ==
-                   DirectoryResult::Operation::InspectLocation) {
+                   DirectoryResult::Operation::InspectLocation ||
+               next->job.operation ==
+                   DirectoryResult::Operation::InspectMetadata) {
       submitted = plainroot_core_fs_async_stat_v1(
           executor, &path, PLAINROOT_CORE_FS_STAT_FOLLOW_SYMLINKS,
           &Impl::completed, next.get(), &next->request);
@@ -611,6 +643,12 @@ void DirectoryLoader::inspect_location(std::string path, uint64_t generation,
                                        uint64_t request_id) {
   if (impl_)
     impl_->inspect_location(std::move(path), generation, request_id);
+}
+
+void DirectoryLoader::inspect_metadata(std::string path, uint64_t generation,
+                                       uint64_t request_id) {
+  if (impl_)
+    impl_->inspect_metadata(std::move(path), generation, request_id);
 }
 
 void DirectoryLoader::request_recent(std::string path, uint64_t generation,
