@@ -23,6 +23,7 @@ struct DirectoryEntry {
   int64_t modified_unix_seconds = 0;
   uint32_t modified_nanoseconds = 0;
   bool metadata_available = false;
+  bool operator==(const DirectoryEntry &) const = default;
 };
 
 struct DirectoryResult {

@@ -629,3 +629,6 @@ msgstr "Права доступа"
 
 msgid "Trash is unavailable here. Permanently delete this item?"
 msgstr "Корзина здесь недоступна. Удалить этот объект безвозвратно?"
+
+msgid "Set default application…"
+msgstr "Назначить приложение по умолчанию…"

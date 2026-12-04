@@ -20,6 +20,7 @@
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/toolkit/file_preview.h>
+#include <plainroot/toolkit/tile_images.h>
 #include <plainroot/toolkit/directory_watch.h>
 #include <plainroot/toolkit/file_actions.h>
 #include <plainroot/ui/style.h>
@@ -143,6 +144,8 @@ public:
   }
 
   void shutdown() {
+    plainroot_toolkit_tile_images_destroy_v1(tile_images_);
+    tile_images_ = nullptr;
     stop_directory_watch();
     if (storage_bridge_ != nullptr)
       storage_bridge_->stop();
@@ -500,19 +503,19 @@ public:
         tr("Empty file").c_str());
     preview_widget_ = preview_ == nullptr ? nullptr :
         plainroot_toolkit_file_preview_widget_v1(preview_);
-    const std::array<std::string, 17> action_text{
+    const std::array<std::string, 18> action_text{
         tr("Open"), tr("Open With…"), tr("Copy"), tr("Paste"), tr("Delete"),
         tr("Properties"), tr("No applications available."),
         tr("No files selected."), tr("Type"), tr("Size"), tr("Modified"),
         tr("Location"), tr("Close"), tr("Owner"), tr("Permissions"),
-        tr("Trash is unavailable here. Permanently delete this item?"), tr("Cancel")};
+        tr("Trash is unavailable here. Permanently delete this item?"), tr("Cancel"), tr("Set default application…")};
     const plainroot_toolkit_file_action_labels_v1 action_labels{
         sizeof(action_labels), action_text[0].c_str(), action_text[1].c_str(),
         action_text[2].c_str(), action_text[3].c_str(), action_text[4].c_str(),
         action_text[5].c_str(), action_text[6].c_str(), action_text[7].c_str(),
         action_text[8].c_str(), action_text[9].c_str(), action_text[10].c_str(),
         action_text[11].c_str(), action_text[12].c_str(), action_text[13].c_str(),
-        action_text[14].c_str(), action_text[15].c_str(), action_text[16].c_str()};
+        action_text[14].c_str(), action_text[15].c_str(), action_text[16].c_str(), action_text[17].c_str(), nullptr, nullptr};
     file_actions_ = plainroot_toolkit_file_actions_create_v1(
         context_, application_, &action_labels, &Impl::file_action_event, this);
     if (preview_panel_ != nullptr)
@@ -834,6 +837,8 @@ public:
   }
 
   void set_window(plainroot_toolkit_window *window) {
+    plainroot_toolkit_tile_images_destroy_v1(tile_images_);
+    tile_images_ = plainroot_toolkit_tile_images_create_v1(window, page_scroll_);
     window_ = window;
     if (preview_ != nullptr)
       plainroot_toolkit_file_preview_set_window_v1(preview_, window_);
@@ -2421,6 +2426,10 @@ private:
     if (result.generation != generation_)
       return;
     directory_loading_ = false;
+    const bool unchanged = background_listing_ && result.result == PLAINROOT_CORE_FS_OK &&
+        result.entries == entries_ && result.mime_classified == entries_mime_classified_ &&
+        result.metadata_collected == entries_metadata_collected_ &&
+        result.mime_database_available == mime_database_available_;
     if (result.result == PLAINROOT_CORE_FS_OK) {
       if (!watch_ && !recent_mode_) {
         start_directory_watch();
@@ -2492,7 +2501,8 @@ private:
       background_listing_ = false;
     }
     if (refresh_again_) refresh_listing();
-    schedule_render();
+    if (unchanged) plainroot_toolkit_tile_images_invalidate_v1(tile_images_);
+    else schedule_render();
     request_redraw();
   }
 
@@ -2793,6 +2803,7 @@ private:
   }
 
   void render_entries() {
+    plainroot_toolkit_tile_images_clear_v1(tile_images_);
     if (file_actions_ != nullptr)
       plainroot_toolkit_file_actions_close_v1(file_actions_);
     for (plainroot_ui_widget *row : rows_) {
@@ -2854,6 +2865,7 @@ private:
       const bool has_recent_path = !entry->path.empty();
       plainroot_ui_widget *control = nullptr;
       plainroot_ui_widget *entry_content = nullptr;
+      plainroot_ui_widget *image_control = nullptr;
       const bool is_symlink =
           entry->kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK;
       const bool selectable = detail::entry_is_multi_selectable(
@@ -2894,6 +2906,7 @@ private:
             grid_view_, action->path == selected_path_, 1.0F,
             &Impl::entry_activated, action.get());
         action->tile = control;
+        image_control = control;
         entry_content = control;
       }
       if (control != nullptr &&
@@ -2918,6 +2931,7 @@ private:
             : plainroot_ui_icon_create_v2(
                   context_, icon_id, 20.0F, PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3,
                   nullptr, 0, 1U, 0.0F);
+        if (grid_view_) image_control = icon;
         if (grid_view_ && icon != nullptr)
           (void)plainroot_ui_widget_set_click_handlers_v1(
               icon, &Impl::grid_icon_activated, &Impl::entry_double_clicked, action.get());
@@ -2996,6 +3010,9 @@ private:
       }
       if (!row_ready || !add(grid_view_ ? entries_grid_ : entries_list_, row))
         continue;
+      const char *type = entry->kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY ? "inode/directory" :
+          entry->mime_types.empty() ? nullptr : entry->mime_types.front().c_str();
+      plainroot_toolkit_tile_images_add_v1(tile_images_, image_control, action->path.c_str(), type, grid_view_);
       rows_.push_back(row);
       actions_.push_back(std::move(action));
     }
@@ -3274,6 +3291,7 @@ private:
     (void)plainroot_ui_chip_set_selected_v1(list_button_, !enabled);
     (void)plainroot_ui_chip_set_selected_v1(grid_button_, enabled);
     if (grid_view_ == enabled) return;
+    plainroot_toolkit_tile_images_clear_v1(tile_images_);
     auto *old_container = self.grid_view_ ? self.entries_grid_ : self.entries_list_;
     auto *new_container = enabled ? self.entries_grid_ : self.entries_list_;
     for (auto *row : self.rows_) {
@@ -3416,6 +3434,7 @@ private:
   plainroot_ui_widget *list_button_ = nullptr;
   plainroot_ui_widget *grid_button_ = nullptr;
   bool grid_view_ = false;
+  plainroot_toolkit_tile_images *tile_images_ = nullptr;
   plainroot_toolkit_file_preview *preview_ = nullptr;
   plainroot_toolkit_file_actions *file_actions_ = nullptr;
   plainroot_ui_widget *file_actions_menu_item_ = nullptr;

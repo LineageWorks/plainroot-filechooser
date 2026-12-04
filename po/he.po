@@ -628,3 +628,6 @@ msgstr "הרשאות"
 
 msgid "Trash is unavailable here. Permanently delete this item?"
 msgstr "סל האשפה אינו זמין כאן. למחוק פריט זה לצמיתות?"
+
+msgid "Set default application…"
+msgstr "הגדרת יישום ברירת מחדל…"
