@@ -1113,6 +1113,37 @@ int run_pointer_activation_test(bool multiple) {
                  "pointer selects a range and can toggle an individual checkbox")) return 1;
     if (!require(layout() && dispatch_key(context.get(), PLAINROOT_UI_KEY_SPACE) && checked("example.txt"),
                  "Space toggles the focused file")) return 1;
+    const auto drag = [&](const char *from, const char *to, uint32_t modifiers) {
+      if (!layout()) return false;
+      const auto send = [&](const char *name, uint32_t type) {
+        const auto *widget = find_widget(root, name, file_role);
+        if (!widget) return false;
+        plainroot_ui_rect_v1 rect{sizeof(rect), 0, 0, 0, 0};
+        if (plainroot_ui_widget_visual_bounds_v1(widget, &rect) != PLAINROOT_UI_RESULT_OK) return false;
+        plainroot_ui_event_v1 event{};
+        event.struct_size = sizeof(event);
+        event.type = type;
+        event.modifiers = modifiers;
+        event.x = rect.x + rect.width / 2;
+        event.y = rect.y + rect.height / 2;
+        return plainroot_ui_context_handle_event_v1(context.get(), &event) == PLAINROOT_UI_RESULT_OK;
+      };
+      return send(from, PLAINROOT_UI_EVENT_POINTER_DOWN) &&
+          send(to, PLAINROOT_UI_EVENT_POINTER_MOVE) && send(to, PLAINROOT_UI_EVENT_POINTER_UP);
+    };
+    for (const char *view : {"List", "Grid"}) {
+      const auto *mode = find_widget(root, view, PLAINROOT_UI_WIDGET_CHIP);
+      if (!require(dispatch_pointer_click(context.get(), mode) &&
+                   drag("final.txt", "example.txt", 0) &&
+                   !checked("document.txt") && checked("example.txt") && checked("final.txt") &&
+                   drag("document.txt", "example.txt", PLAINROOT_UI_MODIFIER_CONTROL) &&
+                   checked("document.txt") && checked("example.txt") && checked("final.txt") &&
+                   !selection.called,
+                   "rubber band selects rows and Ctrl-drag extends the selection")) return 1;
+    }
+    const auto *list = find_widget(root, "List", PLAINROOT_UI_WIDGET_CHIP);
+    if (!require(layout() && dispatch_pointer_click(context.get(), list), "return to list"))
+      return 1;
     std::filesystem::remove(folder / "example.txt");
     std::filesystem::remove(folder / "final.txt");
     if (!require(wait_for([&] { return !find_widget(root, "final.txt", file_role); }), "remove range fixtures"))

@@ -176,6 +176,7 @@ public:
     plainroot_core_fs_entry_kind_v1 kind = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
     plainroot_ui_widget *selection_control = nullptr;
     plainroot_ui_widget *tile = nullptr;
+    plainroot_ui_widget *row = nullptr;
     plainroot_ui_widget *control() const { return selection_control ? selection_control : tile; }
   };
 
@@ -1967,6 +1968,55 @@ private:
             entry->tile, entry->path == selected_path_);
   }
 
+  template<class Matches>
+  EntryAction *select_multiple_entries(Matches matches, bool additive) {
+    const std::unordered_set<std::string> previously_selected(selected_paths_.begin(), selected_paths_.end());
+    if (!additive) pending_symlink_selections_.clear();
+    if (!additive) selected_paths_.clear();
+    EntryAction *last_hit = nullptr;
+    range_selecting_ = true;
+    for (const auto &item : actions_) {
+      auto &entry = *item;
+      if (!entry.selection_control) continue;
+      const bool hit = matches(entry, &item - actions_.data());
+      const bool already_selected = previously_selected.contains(entry.path);
+      const bool inspect = hit && entry.kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK && !already_selected;
+      if (inspect) {
+        // Preserve an in-flight link check when extending the selection.
+        const auto pending = std::find_if(pending_symlink_selections_.begin(), pending_symlink_selections_.end(),
+            [&](const auto &item) { return item.second == entry.path; });
+        if (pending == pending_symlink_selections_.end()) inspect_symlink_selection(entry.path);
+      }
+      const bool check = (hit && !inspect) || (additive && already_selected);
+      if (check && (!additive || !already_selected)) selected_paths_.push_back(entry.path);
+      plainroot_ui_checkbox_set_checked_v1(entry.selection_control, check);
+      if (hit) last_hit = &entry;
+    }
+    range_selecting_ = false;
+    return last_hit;
+  }
+
+  static void band_selected(void *data, plainroot_ui_widget *, const plainroot_ui_rect_v1 *bounds,
+                            uint32_t mods) {
+    auto &self = *static_cast<Impl *>(data);
+    auto *last = self.select_multiple_entries([&](const EntryAction &entry, size_t) {
+      return plainroot::toolkit::browser_band_hits(*bounds, entry.row);
+    }, mods & PLAINROOT_UI_MODIFIER_CONTROL);
+    if (last) {
+      self.range_anchor_ = last->path;
+      plainroot_ui_widget_accessibility_perform_action_v1(last->control(), PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+      self.select_entry(*last);
+    } else if (self.selected_paths_.empty()) {
+      self.range_anchor_.clear();
+      self.selected_path_.clear();
+      self.selected_kind_ = PLAINROOT_CORE_FS_ENTRY_UNKNOWN;
+      self.clear_preview();
+      self.update_tile_selection();
+      self.update_selection_summary();
+      self.request_redraw();
+    }
+  }
+
   void select_with_modifiers(EntryAction &action, uint32_t mods, bool toggle) {
     const bool control = mods & PLAINROOT_UI_MODIFIER_CONTROL;
     if (allow_multiple_ && (mods & PLAINROOT_UI_MODIFIER_SHIFT) && !control) {
@@ -1981,22 +2031,10 @@ private:
         range_anchor_ = action.path;
       }
       auto first = std::min(anchor, target), last = std::max(anchor, target);
-      pending_symlink_selections_.clear();
-      const std::unordered_set<std::string> previously_selected(selected_paths_.begin(), selected_paths_.end());
-      selected_paths_.clear();
-      range_selecting_ = true;
-      for (auto it = actions_.begin(); it != actions_.end(); ++it) {
-        auto &entry = **it;
-        if (!entry.selection_control) continue;
-        const bool in_range = it >= first && it <= last;
-        const bool inspect = in_range && entry.kind == PLAINROOT_CORE_FS_ENTRY_SYMLINK &&
-                             !previously_selected.contains(entry.path);
-        if (inspect) inspect_symlink_selection(entry.path);
-        const bool check = in_range && !inspect;
-        if (check) selected_paths_.push_back(entry.path);
-        plainroot_ui_checkbox_set_checked_v1(entry.selection_control, check);
-      }
-      range_selecting_ = false;
+      select_multiple_entries([&](const EntryAction &, size_t index) {
+        const auto item = actions_.begin() + index;
+        return item >= first && item <= last;
+      }, false);
       select_entry(action);
       return;
     }
@@ -2943,6 +2981,8 @@ private:
   }
 
   void render_entries() {
+    plainroot_ui_widget_set_rubber_band_handler_v1(grid_view_ ? entries_grid_ : entries_list_,
+        allow_multiple_ ? &Impl::band_selected : nullptr, this);
     plainroot_toolkit_tile_images_clear_v1(tile_images_);
     if (file_actions_ != nullptr)
       plainroot_toolkit_file_actions_close_v1(file_actions_);
@@ -3156,6 +3196,7 @@ private:
       plainroot_toolkit_tile_images_add_v1(tile_images_, image_control, action->path.c_str(), type, grid_view_);
       (void)plainroot_ui_widget_set_context_menu_handler_v1(
           row, &Impl::entry_context_menu, action.get());
+      action->row = row;
       rows_.push_back(row);
       actions_.push_back(std::move(action));
     }

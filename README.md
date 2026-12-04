@@ -87,6 +87,8 @@ Arrow keys move through the list or grid. Enter opens the focused entry and
 Backspace returns to the previous folder. In a multiple-selection view,
 Shift-click or Shift+Arrow extends a range. Ctrl-click and Ctrl+Shift-click
 toggle individual entries, as does Space on the focused entry.
+Drag a selection rectangle over entries to select them together. Hold Ctrl
+while dragging to add them to the existing selection.
 The preview shows a randomly sampled frame for supported local videos.
 
 Selecting an image displays an aspect-preserving thumbnail in an adaptive
