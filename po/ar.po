@@ -632,3 +632,11 @@ msgstr "سلة المهملات غير متاحة هنا. هل تريد حذف �
 
 msgid "Set default application…"
 msgstr "تعيين التطبيق الافتراضي…"
+
+#: src/browser_controller.cpp
+msgid "Close File Chooser"
+msgstr "إغلاق منتقي الملفات"
+
+#: src/browser_controller.cpp
+msgid "File options"
+msgstr "خيارات الملفات"

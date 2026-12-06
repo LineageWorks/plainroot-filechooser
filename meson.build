@@ -21,6 +21,7 @@ network_storage_dep = dependency(
   version: '>= 0.1.0',
 )
 preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.5.0')
+image_dep = dependency('plainroot-image')
 glib_dep = dependency('glib-2.0', version: '>= 2.66')
 threads_dep = dependency('threads')
 systemd_dep = dependency('libsystemd')
@@ -53,6 +54,7 @@ filechooser_common = static_library(
     storage_dep,
     network_storage_dep,
     preview_dep,
+    image_dep,
     glib_dep,
     threads_dep,
   ],
@@ -67,6 +69,7 @@ common_dependencies = [
   storage_dep,
   network_storage_dep,
   preview_dep,
+  image_dep,
   glib_dep,
   threads_dep,
 ]

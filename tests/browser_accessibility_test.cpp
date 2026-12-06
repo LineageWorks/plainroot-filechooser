@@ -561,6 +561,18 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
 
   if (!require(layout_at(390.0F, 844.0F), "RTL phone hidden-file layout"))
     return 1;
+  const auto *phone_options =
+      find_widget(root, localized("File options"), PLAINROOT_UI_WIDGET_BUTTON);
+  const auto toggle_phone_options = [&] {
+    return phone_options != nullptr &&
+        plainroot_ui_widget_accessibility_perform_action_v1(
+            const_cast<plainroot_ui_widget *>(phone_options),
+            PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT) == PLAINROOT_UI_RESULT_OK &&
+        layout_at(390.0F, 844.0F);
+  };
+  if (!require(toggle_phone_options(),
+               "RTL phone opens the file options controls"))
+    return 1;
   const auto *phone_hidden_files =
       find_widget(root, hidden_files_label, PLAINROOT_UI_WIDGET_SWITCH);
   uint32_t hidden_files_initial = 1U;
@@ -599,7 +611,8 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
                "RTL phone switch hides the matching dotfile again"))
     return 1;
 
-  if (!require(layout_at(390.0F, 844.0F), "RTL phone interaction layout"))
+  if (!require(toggle_phone_options(),
+               "RTL phone collapses the file options before returning to the list"))
     return 1;
   const auto *phone_filter =
       find_widget(root, filter_hint, PLAINROOT_UI_WIDGET_DROPDOWN);
@@ -794,8 +807,11 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
                "RTL phone cancels the New folder form by pointer"))
     return 1;
 
-  if (!require(layout_at(900.0F, 768.0F),
-               "RTL compact landscape interaction layout"))
+  if (!require(layout_at(900.0F, 768.0F) &&
+                   find_widget(root, places_label, PLAINROOT_UI_WIDGET_LIST_BOX) != nullptr &&
+                   find_widget(root, places_label, PLAINROOT_UI_WIDGET_DROPDOWN) == nullptr &&
+                   layout_at(844.0F, 390.0F),
+               "RTL medium rail and short landscape Places layouts"))
     return 1;
   const auto *places =
       find_widget(root, places_label, PLAINROOT_UI_WIDGET_DROPDOWN);
@@ -883,9 +899,9 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
   const auto wide_filter_bounds = widget_bounds(wide_filter);
   const auto wide_hidden_bounds = widget_bounds(wide_hidden);
   if (!require(wide_filter != nullptr && wide_hidden != nullptr &&
-                   shares_row(wide_filter, wide_hidden) &&
-                   wide_filter_bounds.x < wide_hidden_bounds.x,
-               "RTL laptop filter control follows the switches in RTL order"))
+                   fits_viewport(wide_filter, 1366.0F, 768.0F) &&
+                   wide_filter_bounds.y > wide_hidden_bounds.y,
+               "RTL laptop keeps the filter in the confirmation footer"))
     return 1;
 
   const auto *wide_bookmark =
@@ -1388,9 +1404,17 @@ int main(int argc, char **argv) {
     controller.update_viewport(viewport.width, viewport.height);
     bounds.width = viewport.width;
     bounds.height = viewport.height;
-    const bool laid_out =
-        plainroot_ui_context_layout_v1(context.get(), &bounds) ==
-        PLAINROOT_UI_RESULT_OK;
+    bool laid_out = plainroot_ui_context_layout_v1(context.get(), &bounds) ==
+                    PLAINROOT_UI_RESULT_OK;
+    if (viewport.width < 600.0F || viewport.height == 390.0F) {
+      const auto *options =
+          find_widget(root, "File options", PLAINROOT_UI_WIDGET_BUTTON);
+      laid_out = laid_out &&
+          find_widget(root, "Search files", PLAINROOT_UI_WIDGET_TEXT_FIELD) == nullptr &&
+          fits_viewport(options, viewport.width, viewport.height) &&
+          dispatch_pointer_click(context.get(), options) &&
+          plainroot_ui_context_layout_v1(context.get(), &bounds) == PLAINROOT_UI_RESULT_OK;
+    }
     const bool fits = fits_width(search, viewport.width) &&
                       fits_width(sort, viewport.width) &&
                       fits_width(hidden, viewport.width) &&
@@ -1407,6 +1431,10 @@ int main(int argc, char **argv) {
                 << " (" << viewport.width << 'x' << viewport.height << ")\n";
       responsive_controls_passed = false;
     }
+    if (viewport.width < 600.0F || viewport.height == 390.0F)
+      responsive_controls_passed = dispatch_pointer_click(context.get(),
+          find_widget(root, "File options", PLAINROOT_UI_WIDGET_BUTTON)) &&
+          responsive_controls_passed;
   }
   const auto *bookmark_button = find_widget(
       root, "Bookmark folder", PLAINROOT_UI_WIDGET_BUTTON);

@@ -631,3 +631,11 @@ msgstr "סל האשפה אינו זמין כאן. למחוק פריט זה לצ�
 
 msgid "Set default application…"
 msgstr "הגדרת יישום ברירת מחדל…"
+
+#: src/browser_controller.cpp
+msgid "Close File Chooser"
+msgstr "סגירת בורר הקבצים"
+
+#: src/browser_controller.cpp
+msgid "File options"
+msgstr "אפשרויות קבצים"

@@ -631,3 +631,11 @@ msgstr "Der Papierkorb ist hier nicht verfügbar. Dieses Element dauerhaft lösc
 
 msgid "Set default application…"
 msgstr "Standardanwendung festlegen…"
+
+#: src/browser_controller.cpp
+msgid "Close File Chooser"
+msgstr "Dateiauswahl schließen"
+
+#: src/browser_controller.cpp
+msgid "File options"
+msgstr "Dateioptionen"

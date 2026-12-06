@@ -632,3 +632,11 @@ msgstr "Корзина здесь недоступна. Удалить этот 
 
 msgid "Set default application…"
 msgstr "Назначить приложение по умолчанию…"
+
+#: src/browser_controller.cpp
+msgid "Close File Chooser"
+msgstr "Закрыть окно выбора файла"
+
+#: src/browser_controller.cpp
+msgid "File options"
+msgstr "Параметры выбора файлов"

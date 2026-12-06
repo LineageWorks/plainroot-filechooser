@@ -57,10 +57,14 @@ restored `portal_registration=false` and left the active desktop unchanged.
 The `plainroot-filechooser-browser` executable is an integration prototype for
 the local browser UI. It uses `plainroot-toolkit` for its window and widgets and
 `plainroot-core` asynchronous filesystem listing for directory navigation.
-Places appears as a persistent, independently scrollable sidebar in wide windows
-and a dropdown in compact windows. Both offer Home, Recent, the filesystem
-root, configured XDG folders, and saved bookmarks. Navigating to a listed
-destination selects it in both views. Saved local bookmarks use
+The window header shows the caller's title and routes Close through the
+same cancellation path as the footer. Places appears as a persistent
+sidebar in expanded windows, an icon rail at intermediate widths, and a
+dropdown in narrow or short windows. Each offers Home, Recent, the filesystem
+root, configured XDG folders, and saved bookmarks. The confirmation footer
+keeps the filename, file type filter and actions available. In compact
+windows, **File options** reveals search, sorting, visibility and caller
+options while keeping the initial file list in view. Saved local bookmarks use
 GTK's interoperable `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` format (defaulting to
 `~/.config/gtk-3.0/bookmarks`); the current folder can be added to or removed
 from that list, and existing non-local GTK bookmark URIs are preserved when the
