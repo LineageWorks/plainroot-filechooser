@@ -565,8 +565,12 @@ public:
     auto *view_controls = plainroot_ui_wrap_create_v1(context_, 4.0F, 0.0F, 0.0F);
     preview_toggle_ = make_icon_button(PLAINROOT_UI_ICON_VISIBILITY, "Preview selected file",
                                       &Impl::preview_activated);
-    preview_close_ = make_icon_button(PLAINROOT_UI_ICON_CLOSE, "Close preview",
-                                      &Impl::close_preview_activated);
+    const std::string preview_close_label = tr("Close preview");
+    // The focused modal close button must leave Escape available to the sheet.
+    preview_close_ = plainroot_ui_icon_button_create_v1(
+        context_, PLAINROOT_UI_ICON_CLOSE, preview_close_label.c_str(),
+        static_cast<uint32_t>(preview_close_label.size()), 0.0F,
+        &Impl::close_preview_activated, this);
     (void)plainroot_ui_widget_set_enabled_v1(preview_toggle_, 0U);
     (void)plainroot_ui_widget_set_visible_v1(preview_close_, 0U);
     expanded_preview_slot_ = plainroot_ui_box_create_v1(
