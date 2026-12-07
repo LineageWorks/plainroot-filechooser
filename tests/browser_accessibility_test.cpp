@@ -678,45 +678,51 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
       plainroot_ui_widget_accessibility_perform_action_v1(
           const_cast<plainroot_ui_widget *>(image_row),
           PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT) == PLAINROOT_UI_RESULT_OK;
-  const bool preview_state_loaded = image_selected && pump_until([&] {
-    return find_widget(root, unavailable_preview,
-                       PLAINROOT_UI_WIDGET_LABEL) != nullptr;
-  });
-  const auto *preview_title =
-      find_widget(root, preview_heading, PLAINROOT_UI_WIDGET_LABEL);
-  const auto *preview_status =
-      find_widget(root, unavailable_preview, PLAINROOT_UI_WIDGET_LABEL);
-  if (!require(preview_state_loaded,
-               "RTL image selection reaches the preview status") ||
-      !require(preview_title != nullptr && preview_status != nullptr,
-               "RTL preview exposes its heading and status"))
-    return 1;
-
-  bool preview_fits_all_viewports = true;
+  const auto *preview = find_widget(root, localized("Preview selected file"),
+                                    PLAINROOT_UI_WIDGET_BUTTON);
+  if (!require(image_selected && preview != nullptr,
+               "selection makes the preview action available")) return 1;
   for (const Viewport &viewport : viewports) {
-    const bool laid_out = layout_at(viewport.width, viewport.height);
-    const bool fits_horizontally =
-        laid_out && fits_width(preview_title, viewport.width) &&
-        fits_width(preview_status, viewport.width);
-    // Compact layouts place the preview below the file list in the browser
-    // scroll area, so vertical overflow there is intentional. At expanded
-    // tablet-landscape and laptop widths the side-by-side preview should stay
-    // within the visible window.
     const bool expanded = viewport.width >= 1024.0F;
-    const bool fits_height =
-        !expanded ||
-        (fits_viewport(preview_title, viewport.width, viewport.height) &&
-         fits_viewport(preview_status, viewport.width, viewport.height));
-    const bool fits = fits_horizontally && fits_height;
-    if (!fits) {
-      std::cerr << "RTL preview does not fit " << viewport.name << " ("
-                << viewport.width << 'x' << viewport.height << ")\n";
-      preview_fits_all_viewports = false;
+    const plainroot_ui_widget *surface = root;
+    if (!layout_at(viewport.width, viewport.height)) return 1;
+    if (!expanded) {
+      if (!require(find_widget(root, preview_heading, PLAINROOT_UI_WIDGET_LABEL) == nullptr,
+                   "compact preview stays hidden before activation") ||
+          !require(plainroot_ui_widget_accessibility_perform_action_v1(
+                       const_cast<plainroot_ui_widget *>(preview),
+                       PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT) == PLAINROOT_UI_RESULT_OK,
+                   "compact preview action activates") ||
+          !require(layout_at(viewport.width, viewport.height),
+                   "compact preview sheet fits") ||
+          !require(plainroot_ui_context_accessible_surface_v1(context.get(), 0, &surface) ==
+                       PLAINROOT_UI_RESULT_OK && surface != root,
+                   "compact preview opens in its own accessible sheet")) return 1;
     }
+    std::uint32_t redraw = 0;
+    std::uint32_t animations = 0;
+    if (!expanded &&
+        (!require(plainroot_ui_context_advance_animations_v1(
+                       context.get(), 0.45F, &redraw, &animations) == PLAINROOT_UI_RESULT_OK &&
+                       layout_at(viewport.width, viewport.height),
+                   "compact preview entry motion completes"))) return 1;
+    const auto status_shown = [&] {
+      return find_widget(surface, unavailable_preview, PLAINROOT_UI_WIDGET_LABEL) != nullptr;
+    };
+    if (!require(pump_until(status_shown, viewport.width, viewport.height),
+                 "selection reaches preview status at each reference size") ||
+        !require(fits_viewport(find_widget(surface, preview_heading, PLAINROOT_UI_WIDGET_LABEL),
+                              viewport.width, viewport.height),
+                 "preview heading stays in the window")) return 1;
+    if (!expanded &&
+        (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) &&
+              plainroot_ui_context_advance_animations_v1(
+                  context.get(), 0.45F, &redraw, &animations) == PLAINROOT_UI_RESULT_OK &&
+              layout_at(viewport.width, viewport.height) &&
+              plainroot_ui_context_accessible_surface_v1(context.get(), 0, &surface) ==
+                  PLAINROOT_UI_RESULT_OK && surface == root,
+              "Escape closes preview independently of the chooser"))) return 1;
   }
-  if (!require(preview_fits_all_viewports,
-               "RTL preview heading and status fit phone, tablet, and laptop layouts"))
-    return 1;
   if (!require(layout_at(390.0F, 844.0F),
                "RTL phone layout after preview viewport checks"))
     return 1;
@@ -733,9 +739,8 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
   selected_info.struct_size = sizeof(selected_info);
   if (!require(selected_file != nullptr &&
                    plainroot_ui_widget_accessibility_v1(selected_file, &selected_info) == PLAINROOT_UI_RESULT_OK &&
-                   (selected_info.state & PLAINROOT_UI_WIDGET_STATE_SELECTED) != 0U &&
-                   find_widget(root, unavailable_preview, PLAINROOT_UI_WIDGET_LABEL) != nullptr,
-               "switching to list preserves the selected file and preview")) return 1;
+                   (selected_info.state & PLAINROOT_UI_WIDGET_STATE_SELECTED) != 0U,
+               "switching to list preserves the selected file")) return 1;
 
   const auto *phone_places =
       find_widget(root, places_label, PLAINROOT_UI_WIDGET_DROPDOWN);
@@ -1071,8 +1076,19 @@ int run_pointer_activation_test(bool multiple) {
   if (!require(plainroot_ui_context_advance_animations_v1(context.get(), 0.45F, &redraw, &active) == PLAINROOT_UI_RESULT_OK &&
                    layout() && !selection.called && !menu_open(),
                "single click selects the folder without opening actions")) return 1;
-  if (!require(wait_for([&] { return find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr; }),
-               "selection loads folder metadata")) return 1;
+  const auto folder_preview = [&] {
+    const auto *action = find_widget(root, "Preview selected file", PLAINROOT_UI_WIDGET_BUTTON);
+    const plainroot_ui_widget *sheet = nullptr;
+    return action != nullptr && plainroot_ui_widget_accessibility_perform_action_v1(
+               const_cast<plainroot_ui_widget *>(action), PLAINROOT_UI_ACCESSIBILITY_ACTION_DEFAULT) ==
+               PLAINROOT_UI_RESULT_OK && layout() &&
+        plainroot_ui_context_accessible_surface_v1(context.get(), 0, &sheet) ==
+               PLAINROOT_UI_RESULT_OK &&
+        wait_for([&] { return find_widget(sheet, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr; }) &&
+        plainroot_ui_context_dismiss_modal_immediately_v1(context.get()) == PLAINROOT_UI_RESULT_OK &&
+        layout() && !selection.called;
+  };
+  if (!require(folder_preview(), "selection loads folder metadata")) return 1;
   if (!require(right_click(folder_control) && layout() && menu_open(),
                "right click opens folder actions")) return 1;
   if (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) && layout(), "dismiss folder actions")) return 1;
@@ -1082,9 +1098,7 @@ int run_pointer_activation_test(bool multiple) {
   std::ofstream(incoming) << "download";
   if (!require(wait_for([&] { return find_widget(root, "download.part", file_role) != nullptr; }),
                "external creation appears without Refresh")) return 1;
-  if (!require(find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr ||
-               wait_for([&] { return find_widget(root, "Type: Folder", PLAINROOT_UI_WIDGET_LABEL) != nullptr; }),
-               "external creation preserves folder selection and preview")) return 1;
+  if (!require(folder_preview(), "external creation preserves folder selection and preview")) return 1;
   std::filesystem::rename(incoming, renamed);
   if (!require(wait_for([&] { return find_widget(root, "download.txt", file_role) &&
       !find_widget(root, "download.part", file_role); }), "external rename updates the listing")) return 1;

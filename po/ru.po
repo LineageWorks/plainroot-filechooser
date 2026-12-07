@@ -640,3 +640,11 @@ msgstr "Закрыть окно выбора файла"
 #: src/browser_controller.cpp
 msgid "File options"
 msgstr "Параметры выбора файлов"
+
+#: src/browser_controller.cpp
+msgid "Preview selected file"
+msgstr "Предпросмотр выбранного файла"
+
+#: src/browser_controller.cpp
+msgid "Close preview"
+msgstr "Закрыть предпросмотр"

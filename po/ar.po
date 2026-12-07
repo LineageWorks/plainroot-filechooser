@@ -640,3 +640,11 @@ msgstr "إغلاق منتقي الملفات"
 #: src/browser_controller.cpp
 msgid "File options"
 msgstr "خيارات الملفات"
+
+#: src/browser_controller.cpp
+msgid "Preview selected file"
+msgstr "معاينة الملف المحدد"
+
+#: src/browser_controller.cpp
+msgid "Close preview"
+msgstr "إغلاق المعاينة"

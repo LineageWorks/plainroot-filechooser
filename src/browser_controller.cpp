@@ -168,6 +168,8 @@ public:
       else
         entries_grid_ = nullptr;
     }
+    if (preview_sheet_open_)
+      (void)plainroot_ui_context_dismiss_modal_immediately_v1(context_);
     if (preview_ != nullptr) {
       plainroot_toolkit_file_preview_destroy_v1(preview_);
       preview_ = nullptr;
@@ -561,12 +563,21 @@ public:
     grid_button_ = make_view_toggle(PLAINROOT_UI_ICON_GRID_VIEW, "Grid", false,
                                     &Impl::grid_activated);
     auto *view_controls = plainroot_ui_wrap_create_v1(context_, 4.0F, 0.0F, 0.0F);
-    compact_preview_slot_ = plainroot_ui_box_create_v1(
-        context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
+    preview_toggle_ = make_icon_button(PLAINROOT_UI_ICON_VISIBILITY, "Preview selected file",
+                                      &Impl::preview_activated);
+    preview_close_ = make_button("Close preview", &Impl::close_preview_activated);
+    (void)plainroot_ui_button_set_style_v1(preview_close_, PLAINROOT_UI_BUTTON_STYLE_TEXT);
+    (void)plainroot_ui_widget_set_enabled_v1(preview_toggle_, 0U);
+    (void)plainroot_ui_widget_set_visible_v1(preview_close_, 0U);
     expanded_preview_slot_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
     preview_panel_ = plainroot_ui_card_create_v1(context_, PLAINROOT_UI_CARD_FILLED, 0.0F);
     auto *preview_content = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
+    auto *preview_header = plainroot_ui_box_create_v1(
+        context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);
+    auto *preview_viewport = plainroot_ui_vertical_scroll_area_create_v1(context_, 280, 300, 1.0F);
+    auto *preview_body = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 0.0F);
     preview_info_ = plainroot_ui_box_create_v1(
         context_, PLAINROOT_UI_AXIS_VERTICAL, 4.0F, 0.0F);
@@ -574,7 +585,7 @@ public:
     preview_heading_ = plainroot_ui_label_create_v1(
         context_, preview_heading.c_str(),
         static_cast<uint32_t>(preview_heading.size()),
-        PLAINROOT_UI_COLOR_ON_SURFACE_V3, 0.0F);
+        PLAINROOT_UI_COLOR_ON_SURFACE_V3, 1.0F);
     if (preview_heading_ != nullptr)
       (void)plainroot_ui_label_set_typography_v1(
           preview_heading_, PLAINROOT_UI_LABEL_TITLE_MEDIUM);
@@ -694,7 +705,7 @@ public:
         sort_dropdown_ == nullptr ||
         (filters_.size() > 1U && filter_dropdown_ == nullptr) ||
         search_sort_controls == nullptr || toggle_filter_controls == nullptr ||
-        browser_body_ == nullptr || compact_preview_slot_ == nullptr ||
+        browser_body_ == nullptr || preview_toggle_ == nullptr || preview_close_ == nullptr ||
         expanded_preview_slot_ == nullptr ||
         entries_list_ == nullptr || entries_grid_ == nullptr ||
         list_button_ == nullptr || grid_button_ == nullptr ||
@@ -855,6 +866,7 @@ public:
         !add(location_actions, location_navigation_actions) ||
         !add(location_actions, view_controls) ||
         !add(view_controls, list_button_) || !add(view_controls, grid_button_) ||
+        !add(view_controls, preview_toggle_) ||
         !add(location_navigation_actions, up) ||
         !add(location_actions, location_places_actions) ||
         !add(location_places_actions, places_dropdown_) ||
@@ -891,12 +903,17 @@ public:
         !add(page, storage_view_widget_) ||
         !add(page, browser_body_) || !add(browser_body_, entries_list_) ||
         !add(browser_body_, expanded_preview_slot_) ||
-        !add(page, compact_preview_slot_) ||
-        !add(compact_preview_slot_, preview_panel_) ||
+        !add(expanded_preview_slot_, preview_panel_) ||
         !add(preview_panel_, preview_content) ||
-        !add(preview_content, preview_heading_) ||
-        !add(preview_content, preview_widget_) ||
-        !add(preview_content, preview_info_) ||
+        !add(preview_content, preview_header) ||
+        !add(preview_header, preview_heading_) ||
+        !add(preview_header, preview_close_) ||
+        !add(preview_content, preview_viewport) ||
+        plainroot_ui_scroll_area_set_keyboard_navigation_v1(preview_viewport, 1U) !=
+            PLAINROOT_UI_RESULT_OK ||
+        !add(preview_viewport, preview_body) ||
+        !add(preview_body, preview_widget_) ||
+        !add(preview_body, preview_info_) ||
         !add(footer_padding, footer) || !add(footer, status_label_) ||
         !add(footer, footer_fields) ||
         (show_filename_entry && !add(footer_fields, filename_row)) ||
@@ -909,7 +926,6 @@ public:
             PLAINROOT_UI_RESULT_OK)
       return false;
 
-    (void)plainroot_ui_widget_set_visible_v1(compact_preview_slot_, 0U);
     (void)plainroot_ui_widget_set_visible_v1(expanded_preview_slot_, 0U);
     (void)plainroot_ui_adaptive_box_set_fit_v1(location_row, 1U);
     (void)plainroot_ui_adaptive_box_set_fit_v1(footer_row, 1U);
@@ -3507,7 +3523,7 @@ private:
   }
 
   void update_browser_layout(float width, float height) {
-    if (compact_preview_slot_ == nullptr || expanded_preview_slot_ == nullptr)
+    if (expanded_preview_slot_ == nullptr)
       return;
     const bool short_window = height < kShortWindowHeight;
     const bool show_sidebar = width >= kPlacesRailBreakpoint && !short_window;
@@ -3536,20 +3552,8 @@ private:
         content_width >= kExpandedControlsWidth + 2.0F * kPagePadding &&
         height >= kShortWindowHeight;
     if (expanded_preview != expanded_preview_) {
-      auto *old_slot = preview_slot();
-      auto *new_slot =
-          expanded_preview ? expanded_preview_slot_ : compact_preview_slot_;
-      if (plainroot_ui_widget_remove_child_v1(old_slot, preview_panel_) ==
-          PLAINROOT_UI_RESULT_OK) {
-        if (add(new_slot, preview_panel_)) {
-          expanded_preview_ = expanded_preview;
-          (void)plainroot_ui_widget_set_visible_v1(old_slot, 0U);
-          (void)plainroot_ui_widget_set_visible_v1(new_slot,
-                                                  !preview_path_.empty());
-        } else {
-          (void)add(old_slot, preview_panel_);
-        }
-      }
+      expanded_preview_ = expanded_preview;
+      update_preview();
     }
     /* Keep folder management behind overflow until all three location-action
      * groups fit inline, without shrinking their touch targets.
@@ -3569,33 +3573,86 @@ private:
     request_redraw();
   }
 
-  plainroot_ui_widget *preview_slot() const {
-    return expanded_preview_ ? expanded_preview_slot_ : compact_preview_slot_;
+  static void preview_activated(void *user_data, plainroot_ui_widget *) {
+    auto &self = *static_cast<Impl *>(user_data);
+    if (self.preview_path_.empty() || self.preview_sheet_open_) return;
+    if (self.expanded_preview_) {
+      self.show_expanded_preview_ = !self.show_expanded_preview_;
+      self.update_preview();
+    } else {
+      self.open_preview_sheet();
+    }
+    self.request_redraw();
+  }
+
+  static void close_preview_activated(void *user_data, plainroot_ui_widget *) {
+    auto &self = *static_cast<Impl *>(user_data);
+    (void)plainroot_ui_context_dismiss_modal_v1(self.context_);
+    self.request_redraw();
+  }
+
+  void open_preview_sheet() {
+    if (plainroot_ui_widget_remove_child_v1(expanded_preview_slot_, preview_panel_) !=
+        PLAINROOT_UI_RESULT_OK) return;
+    // The opener's tooltip must not consume Escape once the sheet has focus.
+    (void)plainroot_ui_widget_set_tooltip_v1(preview_toggle_, nullptr, 0);
+    preview_sheet_open_ = true;
+    update_preview();
+    const plainroot_ui_modal_options_v1 options{sizeof(options), 1, 1, 0, 420};
+    const auto result = plainroot_ui_context_show_sheet_v1(context_, preview_panel_,
+        PLAINROOT_UI_SHEET_BOTTOM, &options,
+        [](void *data, uint32_t) { static_cast<Impl *>(data)->restore_preview(); }, this);
+    if (result != PLAINROOT_UI_RESULT_OK) {
+      detail::trace("unable to open file preview sheet: result=%u", static_cast<unsigned>(result));
+      restore_preview();
+    }
+  }
+
+  void restore_preview() {
+    preview_sheet_open_ = false;
+    const std::string label = tr("Preview selected file");
+    (void)plainroot_ui_widget_set_tooltip_v1(
+        preview_toggle_, label.c_str(), static_cast<uint32_t>(label.size()));
+    (void)add(expanded_preview_slot_, preview_panel_);
+    update_preview();
+    request_redraw();
+  }
+
+  void update_preview() {
+    const bool selected = !preview_path_.empty();
+    const bool show_side = selected && expanded_preview_ &&
+                           show_expanded_preview_ && !preview_sheet_open_;
+    const bool visible = selected && (show_side || preview_sheet_open_);
+    (void)plainroot_ui_widget_set_enabled_v1(preview_toggle_, selected);
+    (void)plainroot_ui_widget_set_visible_v1(preview_close_, preview_sheet_open_);
+    (void)plainroot_ui_widget_set_visible_v1(
+        expanded_preview_slot_, show_side);
+    (void)plainroot_ui_widget_set_visible_v1(preview_panel_, visible);
+    (void)plainroot_ui_widget_set_visible_v1(
+        preview_widget_, preview_content_allowed_ && visible);
+    if (preview_ != nullptr)
+      plainroot_toolkit_file_preview_select_v1(
+          preview_, visible && preview_content_allowed_ ? preview_path_.c_str() : nullptr);
+    if (visible)
+      loader_.inspect_metadata(preview_path_, generation_, ++preview_metadata_request_id_);
+    else
+      ++preview_metadata_request_id_;
   }
 
   void request_preview(const std::string &path, bool show_content = true) {
     preview_path_ = path;
+    preview_content_allowed_ = show_content;
     clear_preview_info();
-    loader_.inspect_metadata(path, generation_, ++preview_metadata_request_id_);
-    if (preview_ != nullptr)
-      plainroot_toolkit_file_preview_select_v1(preview_, show_content ? path.c_str() : nullptr);
-    if (preview_widget_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_widget_, show_content);
-    (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 1U);
-    (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 1U);
-    request_redraw();
+    update_preview();
   }
 
   void clear_preview() {
-    ++preview_metadata_request_id_;
     preview_path_.clear();
     clear_preview_info();
-    if (preview_ != nullptr)
-      plainroot_toolkit_file_preview_select_v1(preview_, nullptr);
-    if (preview_slot() != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_slot(), 0U);
-    if (preview_panel_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(preview_panel_, 0U);
+    if (preview_sheet_open_)
+      (void)plainroot_ui_context_dismiss_modal_immediately_v1(context_);
+    else
+      update_preview();
   }
 
   void clear_preview_info() {
@@ -3819,7 +3876,8 @@ private:
   plainroot_ui_widget *preview_info_ = nullptr;
   std::vector<plainroot_ui_widget *> preview_info_rows_;
   uint64_t preview_metadata_request_id_ = 0;
-  plainroot_ui_widget *compact_preview_slot_ = nullptr;
+  plainroot_ui_widget *preview_toggle_ = nullptr;
+  plainroot_ui_widget *preview_close_ = nullptr;
   plainroot_ui_widget *expanded_preview_slot_ = nullptr;
   plainroot_ui_widget *preview_panel_ = nullptr;
   plainroot_ui_widget *preview_heading_ = nullptr;
@@ -3828,6 +3886,9 @@ private:
   plainroot_ui_widget *read_only_checkbox_ = nullptr;
   bool storage_expanded_ = false;
   bool expanded_preview_ = false;
+  bool show_expanded_preview_ = true;
+  bool preview_sheet_open_ = false;
+  bool preview_content_allowed_ = false;
   plainroot_ui_widget *title_ = nullptr;
   std::string preview_path_;
 };

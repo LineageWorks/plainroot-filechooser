@@ -639,3 +639,11 @@ msgstr "סגירת בורר הקבצים"
 #: src/browser_controller.cpp
 msgid "File options"
 msgstr "אפשרויות קבצים"
+
+#: src/browser_controller.cpp
+msgid "Preview selected file"
+msgstr "תצוגה מקדימה של הקובץ שנבחר"
+
+#: src/browser_controller.cpp
+msgid "Close preview"
+msgstr "סגירת התצוגה המקדימה"

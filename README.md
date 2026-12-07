@@ -94,10 +94,12 @@ toggle individual entries, as does Space on the focused entry.
 Drag a selection rectangle over entries to highlight them as you move.
 Release to keep the selection or press Escape to cancel. Hold Ctrl while
 dragging to add entries to the existing selection.
-The preview shows a randomly sampled frame for supported local videos.
-
-Selecting an image displays an aspect-preserving thumbnail in an adaptive
-preview pane. The preview uses `plainroot-image` decoders, including static SVG
+Use **Preview selected file** to open the image and metadata preview.
+Compact windows open a keyboard-scrollable sheet. Escape or **Close preview**
+returns focus to the chooser and preserves the selection. Expanded windows
+show the preview beside the file list and the same action toggles it.
+Images keep their aspect ratio, and supported local videos show a randomly
+sampled frame. The preview uses `plainroot-image` decoders, including static SVG
 plus PNG-backed ICO and ICNS artwork. SVGs rasterize for the preview viewport;
 icon containers select the closest stored representation. JPEG EXIF
 orientation is applied by `plainroot-image`; image decoding and scaling run on
@@ -191,9 +193,8 @@ host portal preferences. The supported GTK-baseline request options, Arabic and
 Hebrew interaction coverage, and live Hyprland modal-parent lifecycle have
 capability coverage. Remaining deployment checks are installing the registered
 backend in a complete PlainrootDE image and verifying that image's FUSE
-provisioning policy. The chooser's visual reimplementation is a separate pass
-and does not block this capability work. See the canonical FileChooser roadmap
-for the current acceptance record.
+provisioning policy. See the canonical FileChooser roadmap for the current
+acceptance record.
 
 Storaged's local-volume operation passed live systemd read/write mount and
 normal-unmount acceptance on `/dev/sdb1` on 2026-11-03, including a user

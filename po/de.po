@@ -639,3 +639,11 @@ msgstr "Dateiauswahl schließen"
 #: src/browser_controller.cpp
 msgid "File options"
 msgstr "Dateioptionen"
+
+#: src/browser_controller.cpp
+msgid "Preview selected file"
+msgstr "Ausgewählte Datei in der Vorschau anzeigen"
+
+#: src/browser_controller.cpp
+msgid "Close preview"
+msgstr "Vorschau schließen"
