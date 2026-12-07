@@ -20,7 +20,7 @@ network_storage_dep = dependency(
   'plainroot-storage-network-client',
   version: '>= 0.1.0',
 )
-preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.5.0')
+preview_dep = dependency('plainroot-toolkit-file-preview', version: '>= 0.6.0')
 image_dep = dependency('plainroot-image')
 glib_dep = dependency('glib-2.0', version: '>= 2.66')
 threads_dep = dependency('threads')
@@ -279,7 +279,7 @@ recent_files_test = executable(
     'src/recent_files.cpp',
     'src/bookmarks.cpp',
   ],
-  dependencies: [core_dep, glib_dep],
+  dependencies: [core_dep, glib_dep, preview_dep],
   install: false,
   build_by_default: get_option('build_tests'),
 )
@@ -398,6 +398,7 @@ directory_loader_symlink_test = executable(
     core_dep,
     toolkit_dep,
     glib_dep,
+    preview_dep,
     threads_dep,
   ],
   install: false,
