@@ -446,13 +446,10 @@ public:
         discard_closed_requests();
         continue;
       }
-      result = sd_bus_wait(bus_, UINT64_MAX);
-      if (result < 0 && result != -EINTR) {
-        report_bus_error("session bus wait failed", result);
-        return 1;
-      }
+      // Accessibility clients continue to query the application after its last window closes.
+      g_main_context_iteration(nullptr, TRUE);
     }
-    return 0;
+    return 1;
   }
 
   int open_file(sd_bus_message *message) {
@@ -682,7 +679,8 @@ public:
     request_window_close();
   }
 
-  void bus_failed() {
+  void bus_failed(int result) {
+    report_bus_error("session bus dispatch failed", result);
     stopping_ = true;
     if (app_running_)
       plainroot_toolkit_application_quit(application_);
@@ -1044,8 +1042,10 @@ gboolean bus_source_dispatch(GSource *source, GSourceFunc, gpointer) {
   do {
     result = sd_bus_process(backend->bus(), nullptr);
   } while (result > 0 || result == -EINTR);
-  if (result < 0)
-    backend->bus_failed();
+  if (result < 0) {
+    backend->bus_failed(result);
+    return G_SOURCE_REMOVE;
+  }
   return G_SOURCE_CONTINUE;
 }
 
