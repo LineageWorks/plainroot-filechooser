@@ -149,9 +149,10 @@ destination folder, and return ordered `file://` URIs with available names
 when requested names collide at selection time. The UI explains that existing
 or repeated names receive numbered variants; the portal does not create or
 reserve files. Multi-file `OpenFile` selection uses checkboxes and returns
-every selected file as a `file://` URI. Successful requests, request closure,
-and user cancellation are handled. Glob filters can select the visible file
-set, and the selected `current_filter` is returned with successful responses.
+every selected file as a `file://` URI. Press Escape or activate **Cancel** to
+cancel a portal request. An open menu or preview sheet handles Escape first.
+Glob filters can select the visible file set, and the selected `current_filter`
+is returned with successful responses.
 Portal `choices` are rendered as adaptive dropdowns or boolean checkboxes and
 returned as selected ID/value pairs. `OpenFile` requests also offer an
 “Open files read-only” checkbox. Its state is returned as the portal `writable`

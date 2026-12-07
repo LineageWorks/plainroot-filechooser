@@ -976,11 +976,18 @@ public:
         detail::trace("unable to register responsive browser layout");
       (void)plainroot_toolkit_window_set_ready_callback_v1(
           window_, &Impl::window_ready, this);
-      std::array<plainroot_toolkit_shortcut_v1, 3> shortcuts{};
+      std::array<plainroot_toolkit_shortcut_v1, 4> shortcuts{};
       shortcuts[0] = {sizeof(shortcuts[0]), "filechooser.back", nullptr,
           PLAINROOT_TOOLKIT_KEY_BACKSPACE, 0, 0,
           [](void *data, auto *, auto *, const char *) { static_cast<Impl *>(data)->go_back(); }, this};
       size_t shortcut_count = 1U;
+      const std::string cancel_description = tr("Cancel");
+      if (completion_ != nullptr) {
+        auto &shortcut = shortcuts[shortcut_count++];
+        shortcut = {sizeof(shortcut), "filechooser.cancel",
+                    cancel_description.c_str(), PLAINROOT_TOOLKIT_KEY_ESCAPE,
+                    0, 0, &Impl::cancel_shortcut, this};
+      }
       const std::string location_description = tr("Enter a location");
       uint32_t key = 0U;
       uint32_t modifiers = 0U;
@@ -1348,6 +1355,16 @@ private:
                                 plainroot_toolkit_application *,
                                 plainroot_toolkit_window *, const char *) {
     static_cast<Impl *>(user_data)->toggle_location_entry();
+  }
+
+  static void cancel_shortcut(void *user_data,
+                              plainroot_toolkit_application *,
+                              plainroot_toolkit_window *, const char *) {
+    auto &self = *static_cast<Impl *>(user_data);
+    uint8_t modal_open = 0;
+    if (plainroot_ui_context_has_modal_v1(self.context_, &modal_open) ==
+            PLAINROOT_UI_RESULT_OK && modal_open == 0)
+      self.cancel();
   }
 
   static void accept_shortcut(void *user_data,
