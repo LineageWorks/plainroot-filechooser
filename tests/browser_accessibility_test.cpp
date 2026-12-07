@@ -714,6 +714,14 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
         !require(fits_viewport(find_widget(surface, preview_heading, PLAINROOT_UI_WIDGET_LABEL),
                               viewport.width, viewport.height),
                  "preview heading stays in the window")) return 1;
+    const auto *close_preview =
+        find_widget(surface, localized("Close preview"), PLAINROOT_UI_WIDGET_BUTTON);
+    const auto close_bounds = widget_bounds(close_preview);
+    if (!require(expanded ? close_preview == nullptr
+                         : fits_viewport(close_preview, viewport.width, viewport.height) &&
+                               close_bounds.width <= close_bounds.height + 0.5F,
+                 "the compact close action keeps its localized name and leaves room for the heading"))
+      return 1;
     if (!expanded &&
         (!require(dispatch_key(context.get(), PLAINROOT_UI_KEY_ESCAPE) &&
               plainroot_ui_context_advance_animations_v1(
