@@ -65,10 +65,10 @@ root, configured XDG folders, and saved bookmarks. The confirmation footer
 keeps the filename, file type filter and actions available. In compact
 windows, **File options** reveals search, sorting, visibility and caller
 options while keeping the initial file list in view. Saved local bookmarks use
-GTK's interoperable `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` format (defaulting to
-`~/.config/gtk-3.0/bookmarks`); the current folder can be added to or removed
-from that list, and existing non-local GTK bookmark URIs are preserved when the
-file is updated. The current folder path uses
+GTK's interoperable `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` format. An unset,
+empty, or relative config base uses `~/.config`. You can add or remove the
+current folder. Updates preserve existing non-local GTK bookmark URIs. The
+current folder path uses
 clickable ancestor breadcrumbs. The Location action or `Ctrl+L` opens an
 adaptive path field. It accepts absolute and current-folder-relative paths, as
 well as `~` and `~/...`; path normalization is lexical and existence checks run

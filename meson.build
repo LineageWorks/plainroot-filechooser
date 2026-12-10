@@ -82,6 +82,18 @@ executable(
   install: true,
 )
 
+xdg_config_test = executable(
+  'filechooser-xdg-config-test',
+  'tests/xdg_config_test.cpp',
+  include_directories: include_directories('src'),
+  link_with: filechooser_common,
+  dependencies: common_dependencies,
+  build_by_default: get_option('build_tests'),
+)
+foreach config_base : ['relative', 'absolute', 'empty', 'unset']
+  test('FileChooser XDG config base - ' + config_base, xdg_config_test, args: [config_base])
+endforeach
+
 portal_backend = executable(
   'plainroot-filechooser-portal',
   [

@@ -1,6 +1,7 @@
 #include "browser_controller.hpp"
 #include "trace.hpp"
 #include "ui_context_factory.hpp"
+#include "xdg_config.hpp"
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/toolkit/toolkit.h>
@@ -21,6 +22,7 @@ using plainroot::filechooser::BrowserController;
 } // namespace
 
 int main(int argc, char **argv) {
+  plainroot::filechooser::detail::ignore_relative_xdg_config_home();
   std::array<char, 512> error{};
   std::string start_path;
   if (argc == 2 && std::string_view(argv[1]) == "--help") {
