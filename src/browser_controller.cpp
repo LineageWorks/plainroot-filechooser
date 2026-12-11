@@ -932,6 +932,7 @@ public:
 
     (void)plainroot_ui_widget_set_visible_v1(expanded_preview_slot_, 0U);
     (void)plainroot_ui_adaptive_box_set_fit_v1(location_row, 1U);
+    (void)plainroot_ui_adaptive_box_set_fit_v1(toggle_filter_controls, 1U);
     (void)plainroot_ui_adaptive_box_set_fit_v1(footer_row, 1U);
     (void)plainroot_ui_adaptive_box_set_fit_v1(footer_fields, 1U);
     (void)plainroot_ui_widget_set_visible_v1(

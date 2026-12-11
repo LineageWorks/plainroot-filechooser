@@ -255,6 +255,13 @@ test('FileChooser pointer multiple selection', browser_accessibility_test,
      args: ['--pointer-multiple'])
 test('FileChooser OpenFile read-only selection', browser_accessibility_test,
      args: ['--read-only-selection'])
+russian_portal_test_env = environment()
+russian_portal_test_env.set('LC_ALL', 'ru_RU.utf8')
+russian_portal_test_env.set('LANGUAGE', 'ru')
+russian_portal_test_env.set('PLAINROOT_I18N_LOCALE_DIR',
+                            meson.current_build_dir() / 'po')
+test('FileChooser Russian portal layout', browser_accessibility_test,
+     args: ['--russian-portal-layout'], env: russian_portal_test_env)
 rtl_browser_test_env = environment()
 rtl_browser_test_env.set('LC_ALL', 'ar_EG.utf8')
 rtl_browser_test_env.set('LC_MESSAGES', 'ar_EG.utf8')

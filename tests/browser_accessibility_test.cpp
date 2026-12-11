@@ -314,6 +314,82 @@ bool is_expanded(const plainroot_ui_widget *widget) {
          (info.state & PLAINROOT_UI_WIDGET_STATE_EXPANDED) != 0;
 }
 
+bool initialize_localization() {
+  std::array<char, 512> error{};
+  plainroot_i18n_options_v1 options{};
+  options.struct_size = sizeof(options);
+  options.fallback_language_tag = "en";
+  return plainroot_i18n_initialize_v1(&options, error.data(), error.size()) ==
+             PLAINROOT_I18N_RESULT_OK &&
+         plainroot_i18n_bind_domain_v1("plainroot-filechooser", nullptr,
+                                      error.data(), error.size()) ==
+             PLAINROOT_I18N_RESULT_OK;
+}
+
+std::string localized(const char *source) {
+  const char *translated =
+      plainroot_i18n_gettext_v1("plainroot-filechooser", source);
+  return translated == nullptr ? source : translated;
+}
+
+int run_russian_portal_layout_test() {
+  TemporaryConfigHome temporary_config;
+  if (!require(temporary_config.ready(), "isolated config home") ||
+      !require(initialize_localization(), "Russian localization"))
+    return 1;
+  const auto hidden_label = localized("Show hidden files");
+  if (!require(hidden_label != "Show hidden files", "Russian catalog active"))
+    return 1;
+
+  std::unique_ptr<plainroot_ui_context, decltype(&plainroot_ui_context_destroy)>
+      context(plainroot::filechooser::make_ui_context("ru"),
+              &plainroot_ui_context_destroy);
+  if (!require(context != nullptr, "Russian UI context"))
+    return 1;
+  plainroot::filechooser::BrowserController controller(nullptr, context.get());
+  controller.set_allow_read_only(true);
+  controller.set_filters(
+      {{"Текстовые файлы", {{0U, "*.md"}}}, {"Все файлы", {{0U, "*"}}}}, 0);
+  if (!require(controller.ready() && controller.create_ui(), "portal browser UI"))
+    return 1;
+  controller.navigate(temporary_config.browse_directory().string());
+
+  plainroot_ui_rect_v1 bounds{};
+  bounds.struct_size = sizeof(bounds);
+  bounds.height = 720.0F;
+  const auto layout_at = [&](float width) {
+    bounds.width = width;
+    controller.update_viewport(width, bounds.height);
+    return plainroot_ui_context_layout_v1(context.get(), &bounds) ==
+           PLAINROOT_UI_RESULT_OK;
+  };
+  if (!require(layout_at(1000.0F), "Russian portal default layout"))
+    return 1;
+  const plainroot_ui_widget *root = nullptr;
+  if (!require(plainroot_ui_context_get_accessibility_root_v1(context.get(), &root) ==
+                   PLAINROOT_UI_RESULT_OK,
+               "Russian portal accessibility root"))
+    return 1;
+  const auto *hidden = find_widget(root, hidden_label, PLAINROOT_UI_WIDGET_SWITCH);
+  const auto *details =
+      find_widget(root, localized("Show file details"), PLAINROOT_UI_WIDGET_SWITCH);
+  const auto *storage =
+      find_widget(root, localized("Show storage locations"), PLAINROOT_UI_WIDGET_BUTTON);
+  if (!require(fits_viewport(hidden, bounds.width, bounds.height) &&
+                   fits_viewport(details, bounds.width, bounds.height) &&
+                   fits_viewport(storage, bounds.width, bounds.height) &&
+                   widget_bounds(hidden).y < widget_bounds(details).y &&
+                   widget_bounds(details).y < widget_bounds(storage).y,
+               "Russian portal controls stack at the default width"))
+    return 1;
+  return require(layout_at(1366.0F) && shares_row(hidden, details) &&
+                     shares_row(details, storage) &&
+                     fits_viewport(storage, bounds.width, bounds.height),
+                 "Russian portal controls return to one row with space")
+             ? 0
+             : 1;
+}
+
 int run_rtl_responsive_layout_test(const char *language_tag) {
   const bool arabic = std::strcmp(language_tag, "ar") == 0;
   const char *places_label = arabic ? "الأماكن" : "מקומות";
@@ -332,18 +408,7 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
                "isolated config home for RTL responsive layout"))
     return 1;
 
-  std::array<char, 512> localization_error{};
-  plainroot_i18n_options_v1 localization_options{};
-  localization_options.struct_size = sizeof(localization_options);
-  localization_options.fallback_language_tag = "en";
-  if (!require(plainroot_i18n_initialize_v1(
-                   &localization_options, localization_error.data(),
-                   localization_error.size()) == PLAINROOT_I18N_RESULT_OK &&
-                   plainroot_i18n_bind_domain_v1(
-                       "plainroot-filechooser", nullptr,
-                       localization_error.data(),
-                       localization_error.size()) == PLAINROOT_I18N_RESULT_OK,
-               "RTL FileChooser localization initialization"))
+  if (!require(initialize_localization(), "RTL FileChooser localization"))
     return 1;
   const char *translated_filter_hint = plainroot_i18n_gettext_v1(
       "plainroot-filechooser", "Filter files");
@@ -354,11 +419,6 @@ int run_rtl_responsive_layout_test(const char *language_tag) {
       plainroot_i18n_gettext_v1("plainroot-filechooser", "Select");
   const std::string accept_label =
       translated_accept == nullptr ? "Select" : translated_accept;
-  const auto localized = [](const char *source) {
-    const char *translated =
-        plainroot_i18n_gettext_v1("plainroot-filechooser", source);
-    return std::string(translated == nullptr ? source : translated);
-  };
   const std::string preview_heading = localized("Preview");
   const std::string unavailable_preview =
       localized("Empty file");
@@ -1339,6 +1399,8 @@ int run_read_only_selection_test() {
 } // namespace
 
 int main(int argc, char **argv) {
+  if (argc == 2 && std::strcmp(argv[1], "--russian-portal-layout") == 0)
+    return run_russian_portal_layout_test();
   if (argc == 2 && std::strcmp(argv[1], "--rtl-responsive") == 0)
     return run_rtl_responsive_layout_test("ar");
   if (argc == 2 && std::strcmp(argv[1], "--rtl-responsive-he") == 0)
